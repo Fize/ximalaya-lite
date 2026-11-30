@@ -167,6 +167,7 @@ class MainActivity : ComponentActivity() {
 
                 val queue = remember { mutableStateListOf<Item>() }
                 var currentTrack by remember { mutableStateOf<Item?>(null) }
+                var liveItem by remember { mutableStateOf<MediaItem?>(null) }
                 var commentCount by remember(currentTrack?.id) { mutableStateOf<Long?>(null) }
                 var commentCountRevision by remember(currentTrack?.id) { mutableIntStateOf(0) }
                 LaunchedEffect(currentTrack?.id) {
@@ -215,6 +216,7 @@ class MainActivity : ComponentActivity() {
                         queue.clear()
                         for (index in 0 until player.mediaItemCount) PlaybackItems.item(player.getMediaItemAt(index))?.let { queue.add(it) }
                         currentTrack = player.currentMediaItem?.let { PlaybackItems.item(it) }
+                        liveItem = player.currentMediaItem?.takeIf { PlaybackItems.isLive(it) }
                         playbackIssue = if (player.playerError != null && player.playWhenReady || player.sessionExtras.getString("playbackIssue").orEmpty().isNotBlank()) "暂时无法播放，请重试" else ""
                         playbackState = PlaybackItems.status(player)
                         playbackSpeed = player.playbackParameters.speed
@@ -393,6 +395,9 @@ class MainActivity : ComponentActivity() {
                     if (player.playWhenReady) player.pause() else if (currentTrack != null) {
                         if (player.playbackState == Player.STATE_READY && player.playerError == null) startTrack(currentTrack!!)
                         else playTrack(currentTrack!!)
+                    } else if (liveItem != null) {
+                        if (player.playbackState == Player.STATE_IDLE || player.playerError != null) player.prepare()
+                        player.play()
                     } else message = "请先选择节目"
                 }
                 fun selectTrack(item: Item) { if (currentTrack?.id == item.id && controller?.playWhenReady == true) togglePlayback() else playTrack(item) }
@@ -494,14 +499,14 @@ class MainActivity : ComponentActivity() {
                 if (wide && !showPlayer) AppNavigation(tab, true, ::switchTab)
                 Scaffold(modifier = Modifier.weight(1f), snackbarHost = { SnackbarHost(snackbars) }, bottomBar = {
                     Column {
-                        if (storageReady && currentTrack != null && !showPlayer) Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                        if (storageReady && (currentTrack != null || liveItem != null) && !showPlayer) Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
                             Column {
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             Row(Modifier.fillMaxWidth().clickable(onClickLabel = "打开播放器") { openPlayer() }.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CoverArtwork(currentTrack?.cover, Modifier.size(40.dp))
-                                Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(currentTrack?.title.orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium); Text(playbackState, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                CoverArtwork(currentTrack?.cover ?: liveItem?.mediaMetadata?.artworkUri?.toString(), Modifier.size(40.dp))
+                                Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium); Text(playbackState, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 SymbolButton(if (controller?.playWhenReady == true) AppIcon.Pause else AppIcon.Play, if (controller?.playWhenReady == true) "暂停" else "播放") { togglePlayback() }
-                                SymbolButton(AppIcon.Queue, "选集") { sheet = "queue" }
+                                if (liveItem == null) SymbolButton(AppIcon.Queue, "选集") { sheet = "queue" }
                             }
                             }
                         }
@@ -529,10 +534,10 @@ class MainActivity : ComponentActivity() {
                                 Text(if (controller?.playWhenReady == true) playbackState else "已暂停", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.width(48.dp))
                             }
-                            Spacer(Modifier.height(20.dp)); CoverArtwork(playerAlbum.value?.cover?.ifBlank { currentTrack?.cover.orEmpty() } ?: currentTrack?.cover.orEmpty(), Modifier.width(240.dp).height(240.dp)); Spacer(Modifier.height(28.dp))
-                            Text(currentTrack?.title.orEmpty(), Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall)
+                            Spacer(Modifier.height(20.dp)); CoverArtwork(liveItem?.mediaMetadata?.artworkUri?.toString() ?: playerAlbum.value?.cover?.ifBlank { currentTrack?.cover.orEmpty() } ?: currentTrack?.cover.orEmpty(), Modifier.width(240.dp).height(240.dp)); Spacer(Modifier.height(28.dp))
+                            Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(playerAlbum.value?.title.orEmpty().ifBlank { playbackState }, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(playerAlbum.value?.title.orEmpty().ifBlank { liveItem?.mediaMetadata?.subtitle?.toString().orEmpty().ifBlank { playbackState } }, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.width(4.dp))
                                 playerAlbum.value?.let { item ->
                                     TextButton(onClick = { if (cloudVisible) cloudSync.toggle(item) else openAccount() }) {
@@ -542,6 +547,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                if (liveItem == null) {
                                 PlayerAction(AppIcon.Skip, "略过头尾", Modifier.weight(1f), enabled = currentTrack != null) { sheet = "skip" }
                                 PlayerAction(AppIcon.Speed, speedText(playbackSpeed), Modifier.weight(1f)) { sheet = "speed" }
                                 PlayerAction(AppIcon.Comment, "评论", Modifier.weight(1f), enabled = currentTrack != null, count = commentCount) { sheet = "comments" }
@@ -550,11 +556,12 @@ class MainActivity : ComponentActivity() {
                                         EpisodeLikeButton(track.id, accountState.signedIn, accountState.uid, remember { SocialActionsApi(this@MainActivity) }, Modifier.weight(1f), ::openAccount)
                                     }
                                 } ?: Spacer(Modifier.weight(1f))
+                                }
                             }
                             AccessFeedback()
                             if (local.issue.isNotBlank()) FloatingNotice("收听记录保存失败", onAction = ::retryStorage)
                             Spacer(Modifier.height(12.dp))
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            if (liveItem == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 SymbolButton(AppIcon.Replay, "后退15秒", storageReady && duration > 0) { seekPlayback(shownPosition.toLong() - 15000) }
                                 Column(Modifier.weight(1f)) {
                                     Slider(modifier = Modifier.semantics { contentDescription = "播放进度"; stateDescription = "${shownPosition.toLong() / 60000}分${shownPosition.toLong() / 1000 % 60}秒，共${if (duration > 0) "${duration.toLong() / 60000}分钟" else "时长未知"}" }, value = shownPosition.coerceIn(0f, duration.coerceAtLeast(1f)), onValueChange = { cancelPlaybackIntent(); draggingPosition = it }, onValueChangeFinished = { draggingPosition?.let { seekPlayback(it.toLong()) }; draggingPosition = null }, valueRange = 0f..duration.coerceAtLeast(1f), enabled = storageReady && duration > 0f && currentTrack != null)
@@ -568,10 +575,10 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(20.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 PlayerAction(AppIcon.Timer, if (sleepLabel == "关闭") "定时关闭" else sleepLabel, Modifier.weight(1f)) { sheet = "sleep" }
-                                SymbolButton(AppIcon.Previous, "上一集", controller?.hasPreviousMediaItem() == true || albumExtras.getBoolean("albumBefore")) { cancelPlaybackIntent(); albumCommand("move", -1) }
+                                SymbolButton(AppIcon.Previous, "上一集", liveItem == null && (controller?.hasPreviousMediaItem() == true || albumExtras.getBoolean("albumBefore"))) { cancelPlaybackIntent(); albumCommand("move", -1) }
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { FilledIconButton(modifier = Modifier.size(56.dp), onClick = ::togglePlayback) { if (controller?.playWhenReady == true && playbackState == "正在加载") CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = "正在加载" }, color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp) else AppSymbol(if (controller?.playWhenReady == true) AppIcon.Pause else AppIcon.Play, if (controller?.playWhenReady == true) "暂停" else "播放", Modifier.size(24.dp)) } }
-                                SymbolButton(AppIcon.Next, "下一集", controller?.hasNextMediaItem() == true || albumExtras.getBoolean("albumAfter")) { cancelPlaybackIntent(); albumCommand("move", 1) }
-                                PlayerAction(AppIcon.Queue, "选集", Modifier.weight(1f)) { sheet = "queue" }
+                                SymbolButton(AppIcon.Next, "下一集", liveItem == null && (controller?.hasNextMediaItem() == true || albumExtras.getBoolean("albumAfter"))) { cancelPlaybackIntent(); albumCommand("move", 1) }
+                                PlayerAction(AppIcon.Queue, "选集", Modifier.weight(1f), enabled = liveItem == null) { sheet = "queue" }
                             }
                             Spacer(Modifier.height(24.dp))
                         }
@@ -707,14 +714,14 @@ class MainActivity : ComponentActivity() {
                                     val event = controller?.sessionExtras
                                     val latestPlayer = event?.getString("listeningOwner") == (accountManager.lease()?.owner ?: LOCAL_OWNER) && event?.getLong("listeningTrack") == currentTrack?.id && (event?.getLong("listeningAt") ?: 0) >= (recent?.updatedAt ?: 0)
                                     val adjustedCursor = event?.getLong("manualSeekTrack") == currentTrack?.id && event?.getLong("manualSeekAlbum") == currentTrack?.albumId && (event?.getLong("manualSeekAt") ?: 0) >= (recent?.updatedAt ?: 0)
-                                    val live = controller?.playWhenReady == true || recent == null || latestPlayer || adjustedCursor
+                                    val live = (controller?.playWhenReady == true && liveItem == null) || recent == null || latestPlayer || adjustedCursor
                                     HomeScreen(effectiveLocal, if (live) currentTrack else recent?.item(), if (live) position else recent!!.positionMs.toFloat(), if (live) duration else recent!!.durationMs.toFloat(), playbackState, {
                                         if (!live && recent != null && storageReady && (currentTrack?.id != recent.id || currentTrack?.albumId != recent.albumId || controller?.currentPosition != recent.resumeMs)) {
                                             controller?.setMediaItems(listOf(PlaybackItems.mediaItem(recent.item())), 0, recent.resumeMs)
                                         }
                                         openPlayer()
                                     },
-                                    { selectTrack(it.item()) }, { openAlbum(it) }, { libraryFilter = "订阅"; switchTab(2) }, { switchTab(1) }, ::openSettings, ::openSearch, controller?.playWhenReady == true, pendingTrackId, { if (live) togglePlayback() else recent?.let { playTrack(it.item()) } },
+                                    { selectTrack(it.item()) }, { openAlbum(it) }, { libraryFilter = "订阅"; switchTab(2) }, { switchTab(1) }, ::openSettings, ::openSearch, controller?.playWhenReady == true && liveItem == null, pendingTrackId, { if (live) togglePlayback() else recent?.let { playTrack(it.item()) } },
                                     if (cloudVisible) cloudState.subscriptions.filter { it.subscribed }.map { it.item() } else emptyList(), cloudVisible && cloudState.refreshing, { refreshLibrary() }, { moreTrack = it.item(); sheet = "more" }, { libraryFilter = "历史"; switchTab(2) })
                                 }
                                 1 -> DiscoverScreen(discovery, ::openSearch,
