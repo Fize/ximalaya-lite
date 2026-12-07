@@ -17,7 +17,7 @@ internal class PlaybackCatalogue(
     fun tracks(album: Long, page: Int): List<Item> {
         val key = album to page
         val entry = synchronized(this) {
-            entries[key]?.takeIf { clock() - it.created < 30_000 } ?: Entry(clock(), FutureTask { fetch(album, page) }).also {
+            entries[key]?.takeIf { clock() - it.created < TTL_MS } ?: Entry(clock(), FutureTask { fetch(album, page) }).also {
                 if (entries.size >= 8) entries.remove(entries.keys.first())
                 entries[key] = it
             }
@@ -33,5 +33,10 @@ internal class PlaybackCatalogue(
             if (failure is ExecutionException) throw (failure.cause ?: failure)
             throw failure
         }
+    }
+
+    companion object {
+        /** The episode list of an album barely changes while it plays; one lookup per episode is waste. */
+        private const val TTL_MS = 10 * 60_000L
     }
 }

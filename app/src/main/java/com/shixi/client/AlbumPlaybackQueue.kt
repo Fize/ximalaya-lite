@@ -49,6 +49,9 @@ internal class AlbumPlaybackQueue(
     }
     fun ended(): Boolean {
         if (!after || !player.playWhenReady) return false
+        // Episodes already queued need no album page: ExoPlayer advances on its own, so the
+        // transition does not depend on a network fetch of the next page.
+        if (player.hasNextMediaItem()) return true
         advance = true
         if (issue.isEmpty()) load(if (ready) 1 else 0)
         return true

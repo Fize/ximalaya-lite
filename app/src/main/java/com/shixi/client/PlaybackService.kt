@@ -68,6 +68,9 @@ class PlaybackService : MediaSessionService() {
     private var manualSeekTrack = 0L
     private var manualSeekAlbum = 0L
     private var manualSeekAt = 0L
+    private var preloadedMediaId = ""
+    private var preloadedAt = 0L
+    private lateinit var resolver: PlaybackResolver
     private fun knownDuration(): Long {
         if (engine.duration > 0) return engine.duration
         val track = engine.currentMediaItem?.let(PlaybackItems::item) ?: return 0
@@ -106,11 +109,17 @@ class PlaybackService : MediaSessionService() {
         }
     }
     private fun unavailable(): ListenableFuture<*> = Futures.immediateFailedFuture<Void>(IllegalStateException("正在恢复本机记录"))
-    companion object { var active: PlaybackService? = null; private set }
+    companion object {
+        var active: PlaybackService? = null; private set
+        /** Warm the next address this long before the current episode ends. */
+        private const val PRELOAD_WINDOW_MS = 30_000L
+        /** Streams can outlast their declared duration; keep the warmed address fresh. */
+        private const val PRELOAD_REFRESH_MS = 60_000L
+    }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { handler.post { if (!destroyed) { recovery.tryPending(); cloudSync.resume() } } }
+        override fun onAvailable(network: Network) { handler.post { if (!destroyed) { recovery.networkAvailable(); cloudSync.resume() } } }
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) handler.post { if (!destroyed) { recovery.tryPending(); cloudSync.resume() } }
+            if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) handler.post { if (!destroyed) { recovery.networkAvailable(); cloudSync.resume() } }
         }
     }
     private fun online(): Boolean = connectivity.activeNetwork?.let { network -> connectivity.getNetworkCapabilities(network)
@@ -197,7 +206,31 @@ class PlaybackService : MediaSessionService() {
                 skipPolicy.target(engine.currentPosition, engine.duration, skipStore.get(album))?.let(engine::seekTo)
             }
             if (storageReady && engine.isPlaying && SystemClock.elapsedRealtime() - snapshotAt >= 10_000) snapshot()
+            preloadNextAddress()
             handler.postDelayed(this, 1_000)
+        }
+    }
+    /**
+     * Resolve the next episode while the current one is still playing. Transitions otherwise
+     * start with two sequential catalogue/metadata requests plus a fresh TLS handshake, so any
+     * hiccup there surfaces as a playback error instead of a buffering pause.
+     */
+    private fun preloadNextAddress() {
+        if (!storageReady || !engine.isPlaying) return
+        if (PlaybackItems.isLive(engine.currentMediaItem)) return
+        val duration = engine.duration
+        if (duration <= 0) return
+        if (duration - engine.currentPosition > PRELOAD_WINDOW_MS) { preloadedMediaId = ""; return }
+        if (!engine.hasNextMediaItem()) return
+        val next = engine.getMediaItemAt(engine.currentMediaItemIndex + 1)
+        if (next.mediaId == preloadedMediaId && SystemClock.elapsedRealtime() - preloadedAt < PRELOAD_REFRESH_MS) return
+        val uri = next.localConfiguration?.uri ?: return
+        preloadedMediaId = next.mediaId
+        preloadedAt = SystemClock.elapsedRealtime()
+        android.util.Log.i("ShixiPlayback", "preload_requested")
+        serviceScope.launch(Dispatchers.IO) {
+            val ready = runCatching { resolver.resolve(uri) }.isSuccess
+            android.util.Log.i("ShixiPlayback", if (ready) "preload_ready" else "preload_failed")
         }
     }
     override fun onCreate() {
@@ -209,7 +242,7 @@ class PlaybackService : MediaSessionService() {
         val content = AccountContentApi(this)
         catalogue = PlaybackCatalogue(content::tracks)
         val discoveryApi = com.shixi.protocol.DiscoveryApi()
-        val resolver = PlaybackResolver(catalogue::tracks, content::resolve, owner = accounts::contentIdentity,
+        resolver = PlaybackResolver(catalogue::tracks, content::resolve, owner = accounts::contentIdentity,
             liveAddress = { kind, id, extra ->
                 val url = when (kind) {
                     "room" -> discoveryApi.liveStream(extra)
@@ -250,7 +283,7 @@ class PlaybackService : MediaSessionService() {
             catch (_: Exception) { throw IOException("无法获取播放地址") }
         }
         engine = ExoPlayer.Builder(this, SoundEffectRenderersFactory(this, effectProcessor)).setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DataSource.Factory { AccountMediaDataSource(source.createDataSource(), accounts::contentIdentity) })
-            .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1)))
+            .setLoadErrorHandlingPolicy(PlaybackLoadPolicy()))
             .setSeekBackIncrementMs(15_000).setSeekForwardIncrementMs(30_000).build()
         SoundEffects.attach(this, effectProcessor)
         engine.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
@@ -390,6 +423,7 @@ class PlaybackService : MediaSessionService() {
                 snapshot()
             }
             override fun onMediaItemTransition(item: MediaItem?, reason: Int) {
+                preloadedMediaId = ""; preloadedAt = 0
                 if (item?.let(PlaybackItems::item)?.let { it.id == manualSeekTrack && it.albumId == manualSeekAlbum } != true) { manualSeekTrack = 0; manualSeekAlbum = 0; manualSeekAt = 0 }
                 skipPolicy.reset(); recovery.cancel(); snapshot(); handler.post { if (!destroyed) albumQueue.prefetch() }
             }
@@ -465,5 +499,15 @@ class SleepReceiver : BroadcastReceiver() {
             PlaybackService.active?.stopForSleep()
             prefs.edit().remove("deadline").apply()
         }
+    }
+}
+
+/** Retries transport faults more patiently than the default, but never an entitlement decision. */
+private class PlaybackLoadPolicy : DefaultLoadErrorHandlingPolicy(3) {
+    override fun getRetryDelayMsFor(loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo): Long {
+        val denied = generateSequence<Throwable>(loadErrorInfo.exception) { it.cause }.any {
+            it is PlaybackAccessException || it is com.shixi.protocol.ContentAccessException
+        }
+        return if (denied) C.TIME_UNSET else super.getRetryDelayMsFor(loadErrorInfo)
     }
 }
