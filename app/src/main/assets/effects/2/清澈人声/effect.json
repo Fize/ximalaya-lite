@@ -1,0 +1,134 @@
+{
+    "min_sdk_version": "0.7.0",
+    "max_sdk_version": "0.8.0",
+    "compatible_with_replay_gain": true,
+    "enable": true,
+    "modules": {
+        "fir_geq": {
+            "class": "FirGeq",
+            "parameters": {
+                "band_gains": [
+                    1.5,
+                    -5,
+                    -2,
+                    -2,
+                    -1.4,
+                    1.3,
+                    1.4,
+                    0.2,
+                    0.3,
+                    3.5,
+                    5.4,
+                    4.2,
+                    -2.4,
+                    0.3,
+                    3.1,
+                    1.52,
+                    1.5,
+                    -3,
+                    -3,
+                    -8
+                ],
+                "band_freqs": [
+                    250,
+                    315,
+                    400,
+                    500,
+                    630,
+                    800,
+                    1000,
+                    1250,
+                    1600,
+                    2000,
+                    2500,
+                    3150,
+                    4000,
+                    5000,
+                    6300,
+                    8000,
+                    10000,
+                    12500,
+                    16000,
+                    20000
+                ],
+                "filter_len": 200
+            },
+            "links": {
+                "out": "compressor.in"
+            }
+        },
+        "compressor": {
+            "class": "Compressor",
+            "parameters": {
+                "channel_sync_proportion": [
+                    1,
+                    1
+                ],
+                "enabled": true,
+                "threshold": -18,
+                "ratio": 12,
+                "attack_time": 25,
+                "release_time": 90,
+                "smoothing_time": 20,
+                "input_gain": 0,
+                "output_gain": 1,
+                "soft_knee_width": 0.264565314675103,
+                "lookahead_time": 3.4
+            },
+            "links": {
+                "out": "deesser.in"
+            }
+        },
+        "deesser": {
+            "class": "DeEsser",
+            "parameters": {
+                "enabled": true,
+                "input_gain": 0,
+                "output_gain": 2.5,
+                "channel_sync_proportion": [
+                    1.0,
+                    1.0
+                ],
+                "threshold": -32,
+                "ratio": 8,
+                "attack_time": 8,
+                "release_time": 80,
+                "smoothing_time": 8,
+                "lookahead_time": 3.4,
+                "soft_knee_width": 0.8191721535781277,
+                "frequency": 6800,
+                "bandwidth": 500,
+                "bandpass_q_factor": 3.0,
+                "filter_update_interval": 2.902495
+            },
+            "links": {
+                "out": "limiter.in"
+            }
+        },
+        "limiter": {
+            "class": "Limiter",
+            "parameters": {
+                "channel_sync_proportion": [
+                    1,
+                    1
+                ],
+                "enabled": true,
+                "clipping_enabled": true,
+                "input_gain": 0,
+                "output_gain": -0.3,
+                "threshold": -3.5,
+                "clipping_threshold": 0,
+                "attack_time": 1,
+                "release_time": 200,
+                "lookahead_time": 3.4
+            },
+            "links": {
+                "out": "resampler2.in"
+            }
+        }
+    },
+    "port_aliases": {
+        "in": "fir_geq.in",
+        "out": "limiter.out"
+    }
+}

@@ -1,0 +1,151 @@
+{
+    "min_sdk_version": "0.7.0",
+    "max_sdk_version": "0.8.0",
+    "compatible_with_replay_gain": true,
+    "enable": true,
+    "modules": {
+        "stereo_widener": {
+            "class": "StereoWidener",
+            "parameters": {
+                "left_early_reflection_delay": 2,
+                "right_early_reflection_delay": 4,
+                "early_reflection_cutoff": 400,
+                "early_reflection_gain": -7,
+                "crosstalk_delay": 10,
+                "crosstalk_gain": 0,
+                "crosstalk_channel_delay": 4,
+                "crosstalk_cutoff": 90,
+                "side_delay": 30,
+                "depth": -6,
+                "decorrelation_proportion": 0.2,
+                "side_low_cutoff": 250,
+                "side_high_cutoff": 8000
+            },
+            "links": {
+                "out": "fir_geq.in"
+            }
+        },
+        "fir_geq": {
+            "class": "FirGeq",
+            "parameters": {
+                "band_gains": [
+                    -6,
+                    -2,
+                    -2,
+                    -1,
+                    -2,
+                    -2.5,
+                    0.5,
+                    -1,
+                    -1.5,
+                    -3,
+                    1.2,
+                    -12
+                ],
+                "band_freqs": [
+                    40,
+                    90,
+                    140,
+                    300,
+                    400,
+                    500,
+                    1000,
+                    1200,
+                    1330,
+                    7150,
+                    8000,
+                    15000
+                ],
+                "filter_len": 200
+            },
+            "links": {
+                "out": "compressor.in"
+            }
+        },
+        "compressor": {
+            "class": "Compressor",
+            "parameters": {
+                "channel_sync_proportion": [
+                    1,
+                    1
+                ],
+                "enabled": true,
+                "threshold": -10,
+                "ratio": 3,
+                "attack_time": 25,
+                "release_time": 100,
+                "smoothing_time": 0.3,
+                "input_gain": 0,
+                "output_gain": 2,
+                "soft_knee_width": 0.81917250156402587891,
+                "lookahead_time": 3.4
+            },
+            "links": {
+                "out": "reverb.in"
+            }
+        },
+        "reverb": {
+            "class": "FdnReverb",
+            "parameters": {
+                "max_allowed_early_reflection_tdl_taps": 64,
+                "max_allowed_early_reflection_ir_duration": 1000,
+                "max_allowed_num_delays": 16,
+                "left_pre_delay_time": 1,
+                "right_pre_delay_time": 1,
+                "early_reflection_type": "tdl",
+                "tdl_type": "algorithm-generated",
+                "tdl_delay_min": 2,
+                "tdl_delay_max": 40,
+                "tdl_angle": 90.0,
+                "tdl_taps": 2,
+                "left_early_reflection_send_delay_time": 3,
+                "right_early_reflection_send_delay_time": 3,
+                "left_early_reflection_send_gain": -8,
+                "right_early_reflection_send_gain": -8,
+                "num_delays": 16,
+                "min_free_path": 5,
+                "max_free_path": 40,
+                "low_mid_xover_freq": 400,
+                "high_damp_freq": 2100,
+                "dc_reverb_time": 2200,
+                "mid_freq_reverb_time": 2200,
+                "input_gain": 0,
+                "output_gain": 0.2,
+                "left_dry_gain": 0.5,
+                "right_dry_gain": 0.5,
+                "left_early_reflection_gain": -19,
+                "right_early_reflection_gain": -19,
+                "left_late_reverb_gain": -19,
+                "right_late_reverb_gain": -19
+            },
+            "links": {
+                "out": "limiter.in"
+            }
+        },
+        "limiter": {
+            "class": "Limiter",
+            "parameters": {
+                "channel_sync_proportion": [
+                    1,
+                    1
+                ],
+                "enabled": true,
+                "clipping_enabled": true,
+                "input_gain": 0,
+                "output_gain": -0.3,
+                "threshold": -0.5,
+                "clipping_threshold": 0,
+                "attack_time": 0.3,
+                "release_time": 200,
+                "lookahead_time": 3.4
+            },
+            "links": {
+                "out": "resampler2.in"
+            }
+        }
+    },
+    "port_aliases": {
+        "in": "stereo_widener.in",
+        "out": "limiter.out"
+    }
+}

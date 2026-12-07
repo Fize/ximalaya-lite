@@ -1,0 +1,32 @@
+{
+    "min_sdk_version": "0.7.0",
+    "max_sdk_version": "0.8.0",
+    "compatible_with_replay_gain": true,
+    "enable": true,
+    "modules": {
+        "vad0": {
+            "class": "Vad",
+            "parameters": {
+                "use_peak": 1,
+                "use_fixed_vad": 2,
+                "rms_threshold": -40,
+                "min_back_eng": 5e6,
+                "min_back_engh": 5e6,
+                "pitch_last_threshold": 3,
+                "pitch_eng_num_threshold": 100,
+                "voice_prob_threshold": 0.5,
+                "pitch_th": -1,
+                "detect_music": 1,
+                "music_threshold": 0.5,
+                "max_silence_seconds": 0.3
+            },
+            "links": {
+                "out": "resampler2.in"
+            }
+        }
+    },
+    "port_aliases": {
+        "in": "vad0.in",
+        "out": "vad0.out"
+    }
+}

@@ -1,0 +1,27 @@
+{
+    "min_sdk_version": "0.7.0",
+    "max_sdk_version": "0.8.0",
+    "compatible_with_replay_gain": false,
+    "enable": true,
+    "modules": {
+        "agc0": {
+            "class": "Agc",
+            "parameters": {
+                "frame_len_msec": 100,
+                "filter_size": 13,
+                "peak_value": 0.5,
+                "max_amplification": 20,
+                "channels_coupled": true,
+                "enable_DC_correction": false,
+                "alt_boundary_mode": false
+            },
+            "links": {
+                "out": "resampler2.in"
+            }
+        }
+    },
+    "port_aliases": {
+        "in": "agc0.in",
+        "out": "agc0.out"
+    }
+}
