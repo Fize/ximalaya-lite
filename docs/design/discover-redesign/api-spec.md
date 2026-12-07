@@ -4,6 +4,9 @@
 > 原则：**只记录实测结果**；未验证、不可用、服务端异常一律显式标注，不补全、不推测。
 > 时间：2026-11-26（UTC+8）。全部请求来自本机公网直连，未登录、无 Cookie。
 > UA：移动端接口 `ting_9.4.74.3(Android)`；M 站接口 `Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 ...)`；Web 接口 `Mozilla/5.0 (Macintosh ... Chrome/120)`。
+>
+> **现状变更**：本项目已移除直播间。下文 §3.1 的 `live` 模块、§7 与直播相关的段落仅作为接口存档，
+> 不再实现；广播页仅保留电台。音效也已改为「内置包 + 客户端会员判定」，`qualityAndEffect` 不再调用。
 
 ---
 
@@ -92,7 +95,7 @@ GET https://mobile.ximalaya.com/mobile/discovery/v1/recommend/album
 | 4 | `ad` | 0 | **广告槽位** |
 | 5 | `playlist` | 5 | 精品听单 |
 | 6 | `ad` | 0 | 广告槽位 |
-| 7 | `live` | 3 | 直播间 |
+| 7 | `live` | 3 | 直播间（**已移除，不再解析**） |
 | 8 | `categoriesForExplore` | 3 | 分类模块（如「相声评书」） |
 | 9 | `cityCategory` | 3 | 本地模块（如「听北京」） |
 | 10 | `ad` | 0 | 广告槽位 |
@@ -145,7 +148,7 @@ GET https://www.ximalaya.com/revision/explore/guessYouLike
 ### 3.4 广告处理
 
 - 移动流中 `moduleType == "ad"` 出现 3 次，匿名响应均为空数组；仍必须按 `moduleType` 白名单过滤，不能依赖“内容为空”。
-- `focus` / `square` 为运营位，匿名返回空；实现时只渲染可播放内容类型（专辑/听单/直播），其余丢弃。
+- `focus` / `square` 为运营位，匿名返回空；实现时只渲染可播放内容类型（专辑），其余丢弃。`live` 模块已不再解析。
 
 ---
 
@@ -369,7 +372,8 @@ GET https://www.ximalaya.com/revision/user?uid=1266964
 
 ## 7. 广播
 
-> 结论：**电台（radio）与直播间（liveroom）均可播**；直播间需要 `liveId`（房间详情里的 `recordInfo.id`），不是 `roomId`。
+> 结论：**电台（radio）可播**；电台流为线性 HLS，不支持拖动。原直播间方案（`lamia/v12/live/room` +
+> `lamia-authorize-web/play`）已验证可播，但产品上已移除，见 §7.5。
 
 ### 7.1 电台首页（含播放地址）
 
@@ -429,7 +433,9 @@ GET https://live.ximalaya.com/live-web/v1/getProgramDetail?device=ios&radioId=32
 - `categoryId` / `locationId` 传给 `homePage` **被忽略**，返回同一份内容。
 - 未找到“按分类/地区列电台”的有效接口。
 
-### 7.5 直播间
+### 7.5 直播间（已移除，仅存档）
+
+> 产品决定不再提供直播功能，客户端已删除直播间列表、详情页与推流调用。以下请求仅作为接口记录保留。
 
 列表：移动推荐流 `live` 模块（§3.1），固定 3 条，`pageId` 不变。
 

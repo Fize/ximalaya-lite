@@ -3,6 +3,10 @@
 > 输入：`wireframes.md`（已批准）、`visual-spec.md`、`api-spec.md`（实测接口）。
 > 分支：`feat/discover-redesign`（worktree `~/github.com/shixi-discover-redesign`）。
 > 估算：单人、不含评审等待；单位为“人日”。
+>
+> **变更（本次改动）**：产品决定不再提供直播，直播间列表/详情/推流与相关播放分支已从代码删除，
+> 广播 Tab 仅保留电台（M6 中直播条目作废）。音效改为内置包 + 客户端会员判定，不再调用
+> `qualityAndEffect`。
 
 ---
 
@@ -11,7 +15,7 @@
 ### 做
 
 1. 发现页改为 5 个 Tab：推荐 / 分类 / 广播 / 榜单 / 主播。
-2. 全部入口可在 App 内播放（专辑、电台、直播间）。
+2. 全部入口可在 App 内播放（专辑、电台）。
 3. 设置新增「个性化推荐」开关（默认开，登录后生效）。
 4. 零广告：不渲染 `ad` 模块，不新增任何广告位。
 5. 专辑页补主播放按钮与主播/简介/播放量。
@@ -19,7 +23,7 @@
 ### 不做
 
 - 听单（`playlist`）：详情接口未解决，整块不渲染。
-- 直播送礼/打赏/会员促销。
+- 直播：不提供直播间，也不做送礼/打赏/会员促销。
 - 搜索页改造（沿用现有）。
 - 离线下载、评论体系改造。
 - `收听` / `我的` 其他页面改版。
@@ -46,14 +50,14 @@
 ```
 protocol/
   DiscoveryApi.kt         # HTTP + JSON → 模型（纯网络层，无 Android UI）
-  DiscoveryModels.kt      # AlbumBrief / Category / Rank / Anchor / Radio / LiveRoom / AlbumDetail
+  DiscoveryModels.kt      # AlbumBrief / Category / Rank / Anchor / Radio / AlbumDetail
 app/
   DiscoveryRepository.kt  # 缓存、并发、代际取消、个性化身份、广告过滤
   DiscoverRecommend.kt    # 推荐 Tab
   DiscoverCategory.kt     # 分类 Tab + 分类结果页
   DiscoverRank.kt         # 榜单 Tab
   DiscoverAnchor.kt       # 主播 Tab + 主播详情
-  DiscoverBroadcast.kt    # 广播 Tab + 电台/直播间
+  DiscoverBroadcast.kt    # 广播 Tab（仅电台）
   DiscoverComponents.kt   # 卡片、Chip 组、骨架、空态、筛选 Sheet
   ContentPreferenceStore.kt
 ```
@@ -66,7 +70,7 @@ Composable → DiscoveryRepository.state (StateFlow)
            → 磁盘/内存缓存
            → UI
 播放：AlbumBrief → 专辑页 → Item → 现有 playback
-      Radio/LiveRoom → MediaItem(mime=HLS) → PlaybackResolver 新分支
+      Radio → MediaItem(mime=HLS) → PlaybackResolver 的 radio 分支
 ```
 
 ---
@@ -84,8 +88,8 @@ Composable → DiscoveryRepository.state (StateFlow)
 | `app/.../DiscoverCategory.kt` | 29 分类网格 + 结果页（子类/排序/筛选/分页） |
 | `app/.../DiscoverRank.kt` | 6 榜单 + 类目切换 + 榜单列表 |
 | `app/.../DiscoverAnchor.kt` | 6 主播榜 + 主播详情（资料 + 前 15 张专辑） |
-| `app/.../DiscoverBroadcast.kt` | 电台模块 + 直播间列表/详情 |
-| `app/.../DiscoverComponents.kt` | AlbumCard 扩展、RankRow、AnchorRow、RadioCard、LiveCard、ChipGroup、Skeleton、EmptyState、FilterSheet |
+| `app/.../DiscoverBroadcast.kt` | 电台模块（直播间已移除） |
+| `app/.../DiscoverComponents.kt` | AlbumCard 扩展、RankRow、AnchorRow、RadioCard、ChipGroup、Skeleton、EmptyState、FilterSheet |
 | `app/.../ContentPreferenceStore.kt` | 个性化开关（SharedPreferences） |
 | `app/src/androidTest/.../DiscoveryParsingVerification.kt` | 固定 JSON fixture 的解析/过滤测试 |
 | `app/src/androidTest/.../DiscoveryUiVerification.kt` | 五 Tab、状态、返回栈（重写） |
@@ -98,7 +102,7 @@ Composable → DiscoveryRepository.state (StateFlow)
 | `MainActivity.kt` | 注入 Repository；新增栈 key 与页面分发；设置入口传开关状态 |
 | `UiComponents.kt` | 删除旧 `DiscoveryScreen`；`SettingsScreen` 增加「内容偏好」组；新增 `SettingSwitchRow` |
 | `PlaybackState.kt` | `PlaybackItems.live(...)`：`shixi://live/...`、`setMimeType(APPLICATION_M3U8)` |
-| `PlaybackResolver.kt` | 新增 `liveAddress: (Long) -> String` 可选参数（默认空实现，保持现有调用兼容）；`host=="live"` 分支；直播 URL 校验 https + 60s 缓存 |
+| `PlaybackResolver.kt` | 新增 `liveAddress: (Long) -> String` 可选参数（默认空实现，保持现有调用兼容）；`host=="live"` 分支只接受 `radio`；URL 校验 https + 60s 缓存 |
 | `PlaybackService.kt` | 直播模式 extras：禁用队列/seek/历史写入；状态文案「正在直播」 |
 | `DiscoveryStore.kt` | 删除（能力迁移到 Repository） |
 | `DiscoveryVerification.kt` / `DiscoveryPagingVerification.kt` / `RedesignUiVerification.kt` | 移除或改写为新仓库/UI 测试 |
@@ -120,7 +124,7 @@ Composable → DiscoveryRepository.state (StateFlow)
    - `categoryPage(code, sub, sort, metas, page)` → `m /m-revision/page/category/queryCategoryPage` + `queryCategoryAlbumsByPage`
    - `rankGroups()` / `rankCategories(cluster)` / `rank(cluster, code)`
    - `anchorBoards()` / `anchors(cluster, code)` / `anchorProfile(uid)` / `anchorAlbums(uid)`
-   - `radioHome()` / `liveRoom(roomId)` / `liveStream(liveId)`
+   - `radioHome()`
    - `albumDetail(albumId)` → `www /revision/album`
 3. 每域 UA 与必需参数按 `api-spec.md` 写死并注释来源。
 4. 广告过滤：`moduleType == "ad"` 直接丢弃；`focus/square` 仅保留内容型条目。
@@ -225,20 +229,19 @@ Composable → DiscoveryRepository.state (StateFlow)
 ### M6 · 广播 + 播放层（3 天）
 
 1. 电台：`radioHome` 3 个模块（头部调频 / 找电台 / 本地电台）。
-2. 直播间：来源为移动推荐流 `live` 模块（固定 3 条）——若产品要求更多，需另找列表接口（当前无）。
-3. 直播间详情：`lamia/v12/live/room`；取 `recordInfo.id` 作为 `liveId`。
+2. ~~直播间：来源为移动推荐流 `live` 模块（固定 3 条）~~ —— 已移除。
+3. ~~直播间详情：`lamia/v12/live/room`~~ —— 已移除。
 4. 播放：
-   - `PlaybackItems.live(roomId, liveId, title, cover)`，`setMimeType(MimeTypes.APPLICATION_M3U8)`。
-   - `PlaybackResolver` 新增 `live` 分支：`liveStream(liveId)` → 校验 https。
-   - 直播模式：禁用队列、seek、倍速、略过头尾；不写收听历史；状态「正在直播」。
-   - 电台复用同一分支（`shixi://live/radio/{radioId}` + 已取到的 `playUrl`）。
-5. 失败处理：`ret 2011` / 404 / 空地址 → 可重试；直播结束 → 提示并退出。
+   - `PlaybackItems.live("radio", radioId, bitrate, title, cover)`，`setMimeType(MimeTypes.APPLICATION_M3U8)`。
+   - `PlaybackResolver` 的 `live` 分支只接受 `radio` → 校验 https。
+   - 直播（HLS 线性流）模式：禁用队列、seek、倍速、略过头尾；不写收听历史；状态「正在直播」。
+5. 失败处理：`ret 2011` / 404 / 空地址 → 可重试。
 
 **完成标准**
 
-- 电台点击 ≤2 次开始播放；直播间点击 ≤2 次开始播放。
-- 播放器在直播态隐藏进度条与倍速。
-- 退出直播后原专辑队列不被破坏。
+- 电台点击 ≤2 次开始播放。
+- 播放器在电台态隐藏进度条与倍速。
+- 退出电台后原专辑队列不被破坏。
 
 **风险**：`PlaybackService` 改动可能影响现有播放；先跑 `PlaybackVerification` / `MemberVerification` / `PausedPlaybackVerification` 回归。
 
@@ -268,7 +271,6 @@ Composable → DiscoveryRepository.state (StateFlow)
 | 主播榜 | 内存 | 30 min |
 | 主播资料 / 专辑 | 内存 | 1 h |
 | 电台首页 | 内存 | 5 min |
-| 直播流地址 | 内存 | 60 s |
 
 旧文件 `discovery-cache-v1.json` 在首次启动时删除，避免残留。
 
@@ -297,7 +299,6 @@ Composable → DiscoveryRepository.state (StateFlow)
 | `discover-category-$tab` | 分类结果 | `categoryCode`、sub、sort、metas |
 | `discover-rank-$tab` | 榜单详情 | 无（Tab 内切换） |
 | `discover-anchor-$tab` | 主播详情 | `uid` |
-| `discover-live-$tab` | 直播间 | `roomId`、`liveId` |
 | `discover-radio-$tab` | 电台详情 | `radioId` |
 
 - `navigateBack()` 增加上述 key 的清理分支。
@@ -307,7 +308,7 @@ Composable → DiscoveryRepository.state (StateFlow)
 
 - 复用：`CoverArtwork`、`SectionHeading`、`RefreshContent`、`InlineNotice`、`FloatingNotice`、`CompactAction`。
 - 扩展：`AlbumCard` 增加 `supporting` 组合（现有参数已支持，只需传值）。
-- 新增：`RankRow`、`AnchorRow`、`RadioCard`、`LiveCard`、`ChipGroup`、`SkeletonCard`、`EmptyState`、`FilterSheet`、`SettingSwitchRow`。
+- 新增：`RankRow`、`AnchorRow`、`RadioCard`、`ChipGroup`、`SkeletonCard`、`EmptyState`、`FilterSheet`、`SettingSwitchRow`。
 
 ### 6.3 状态矩阵
 
@@ -317,16 +318,15 @@ Composable → DiscoveryRepository.state (StateFlow)
 
 ## 7. 播放层
 
-### 7.1 直播 URI
+### 7.1 电台 HLS URI
 
 ```
-shixi://live/room/{roomId}/{liveId}
 shixi://live/radio/{radioId}/{bitrate}
 ```
 
 - `MediaItem.Builder().setMimeType(MimeTypes.APPLICATION_M3U8)` 必须在建 MediaItem 时设置，否则 `DefaultMediaSourceFactory` 会按未知后缀选择错误的数据源。
 - `PlaybackResolver` 解析后返回 https 的 m3u8；复用 `ResolvingDataSource`。
-- 直播 session extras：`liveMode=true`、`liveTitle`、`liveKind=room|radio`。
+- 电台 session extras：`liveMode=true`、`liveTitle`、`liveKind=radio`。
 
 ### 7.2 行为差异
 
@@ -454,7 +454,7 @@ instrumentation 需真机，按现有 `-Pshixi.testRunner=...` 逐个跑。
 | M3 榜单 | ✅ 完成 | 6 榜单 + 类目切换（含主播势力榜的锚点行） |
 | M4 主播 | ✅ 完成 | 6 主播榜 + 详情（资料 + 前 15 张专辑，注明总数） |
 | M5 个性化 | ✅ 结构完成 | 设置开关、身份 Cookie、按身份分键缓存；**效果未验证（无测试账号）** |
-| M6 广播 + 播放 | ✅ 完成 | 电台 HLS + 直播间 `liveId` 取流；直播模式旁路队列/seek/历史 |
+| M6 广播 + 播放 | ✅ 完成 | 电台 HLS；直播模式旁路队列/seek/历史（现仅电台使用） |
 | M7 收尾 | ✅ 模拟器完成 | 构建/lint/契约测试 + AVD 真机路径与 UI 测试通过；物理设备未测 |
 
 ### 14.2 验证结果
@@ -466,7 +466,7 @@ instrumentation 需真机，按现有 `-Pshixi.testRunner=...` 逐个跑。
   - 榜单 6 组、热播榜 27 类目 / 97 条，主播榜 100 位；
   - 主播「有声的紫襟」资料正常、专辑 15/120；
   - 电台 3 模块 / 27 个电台，`https` m3u8 可访问；
-  - 直播间 3 个，详情 `alive=true`，`liveId` 取流返回 `https` m3u8。
+  - ~~直播间 3 个，详情 `alive=true`，`liveId` 取流返回 `https` m3u8~~（功能已移除）。
 - `:app:assembleDebug`、`:app:assembleDebugAndroidTest`、`:app:lintDebug` 均通过。
 
 ### 14.3 与设计稿的有意偏差
@@ -475,7 +475,6 @@ instrumentation 需真机，按现有 `-Pshixi.testRunner=...` 逐个跑。
 |---|---|---|
 | 「换一换」位置 | 放在「猜你喜欢」分区头，而非标题栏 | 避免把推荐刷新与全局搜索并列；语义更贴近被替换的内容 |
 | 页面边距 | 20dp（沿用 App 现有页面），非 16dp | 与收听/我的两页保持一致 |
-| 直播间起播 | 进入页面后点「播放直播」，非自动起播 | 与全局播放器共用音频焦点，显式点击更可控（仍 ≤2 次点击） |
 | 分类首屏 | 用 `queryCategoryPage` 的 30 条中取前 20，第 2 页从 21 开始 | 避免 30/20 页长混用造成重叠 |
 | 完结徽标 | 仅分类接口（`albumFinishTag==2`）显示 | 推荐接口的 `isFinished` 语义未验证，不猜 |
 | 听单 | 不渲染 | 无可用详情接口 |
