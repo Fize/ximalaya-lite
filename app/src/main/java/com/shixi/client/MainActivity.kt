@@ -145,6 +145,8 @@ class MainActivity : ComponentActivity() {
                 val local by localStore.state.collectAsState()
                 val accountManager = remember { AccountManager.get(this@MainActivity) }
                 val accountState by accountManager.state.collectAsState()
+                // Last resolved membership verdict for the effect gate; null means "not fetched yet".
+                var effectVip by remember(accountState.uid) { mutableStateOf<Boolean?>(null) }
                 val cloudSync = remember { CloudSync.get(this@MainActivity) }
                 val cloudState by cloudSync.state.collectAsState()
                 val cloudVisible by rememberUpdatedState(accountState.signedIn && cloudState.owner == "account:${accountState.uid}")
@@ -480,24 +482,35 @@ class MainActivity : ComponentActivity() {
                             "skip" -> currentTrack?.let { track -> SkipHeadTailPanel(track.albumId, remember { SkipHeadTailStore(this@MainActivity) }) { ok -> if (ok) sheet = null else showTimerFailure("设置保存失败，请重试") } }
                             "speed" -> PlaybackSpeedPanel(playbackSpeed, storageReady && controller != null) { controller?.setPlaybackSpeed(it) }
                             "effect" -> {
-                                var entries by remember { mutableStateOf<List<SoundEffectApi.Entry>?>(null) }
-                                var failed by remember { mutableStateOf(false) }
-                                val effectTrack = currentTrack
-                                LaunchedEffect(effectTrack?.id, accountState.uid) {
-                                    if (effectTrack == null) { failed = true; return@LaunchedEffect }
-                                    runCatching { withContext(Dispatchers.IO) { SoundEffectApi(this@MainActivity).list(effectTrack.id, effectTrack.albumId) } }
-                                        .onSuccess { list ->
-                                            entries = list ?: emptyList(); failed = list == null
-                                            // Entitlement is the server's call: drop a selection the server no longer allows.
-                                            val chosen = SoundEffects.currentId
-                                            val allowed = list?.any { it.id == chosen && (!it.needVip || it.authorized) } == true
-                                            if (chosen != null && !allowed) SoundEffects.select(this@MainActivity, null)
+                                val context = this@MainActivity
+                                var vipPending by remember(accountState.uid) { mutableStateOf(effectVip == null && accountState.signedIn) }
+                                LaunchedEffect(accountState.uid, accountState.generation) {
+                                    if (effectVip != null) { vipPending = false; return@LaunchedEffect }
+                                    val lease = if (accountState.signedIn) accountManager.lease() else null
+                                    if (lease == null) {
+                                        effectVip = false
+                                    } else {
+                                        vipPending = true
+                                        val known = withContext(Dispatchers.IO) { runCatching { membershipApi.read(lease) } }
+                                        // A failed lookup is not cached: it greys the member packs for this
+                                        // session and retries the next time the panel opens.
+                                        if (known.isSuccess) {
+                                            effectVip = known.getOrNull()?.active == true
+                                            if (effectVip != true) {
+                                                val chosen = SoundEffects.currentId
+                                                if (chosen != null && BUNDLED_EFFECTS.firstOrNull { it.id == chosen }?.needVip == true)
+                                                    SoundEffects.select(context, null)
+                                            }
                                         }
-                                        .onFailure { failed = true }
+                                    }
+                                    vipPending = false
                                 }
-                                SoundEffectPanel(SoundEffects.currentId, entries, failed, SoundEffects.supported()) { id ->
-                                    if (SoundEffects.select(this@MainActivity, id)) sheet = null
-                                }
+                                SoundEffectPanel(
+                                    current = SoundEffects.currentId,
+                                    vip = effectVip == true,
+                                    vipPending = vipPending,
+                                    enabled = SoundEffects.supported(),
+                                ) { id -> if (SoundEffects.select(context, id)) sheet = null }
                             }
                             "sleep" -> SleepTimerPanel { minutes -> val c = controller
                                 if (c == null) { showTimerFailure("播放器尚未连接") } else {
