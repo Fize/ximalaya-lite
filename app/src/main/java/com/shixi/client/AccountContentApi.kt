@@ -22,6 +22,11 @@ class AccountContentApi(private val context: Context,
     private val device = deviceId(context)
 
     companion object {
+        /** One exchange may not consume the whole operation budget. */
+        private const val REQUEST_BUDGET_MS = 12_000L
+        /** Catalogue + metadata + redirect + paid address still form one bounded operation. */
+        private const val OPERATION_BUDGET_MS = 30_000L
+
         /** Stable per-install device id shared by account-bound requests. */
         internal fun deviceId(context: Context): String =
             context.getSharedPreferences("account-device", Context.MODE_PRIVATE).let {
@@ -35,7 +40,7 @@ class AccountContentApi(private val context: Context,
         if (lease != null) append("1&_token=").append(lease.session.uid).append('&').append(lease.session.token).append(';')
     }
     private fun <T> operation(authenticated: Boolean = true, block: (ContentApi) -> T): T {
-        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(client.callTimeoutMillis.toLong().takeIf { it > 0 } ?: 20_000L)
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(OPERATION_BUDGET_MS)
         val identity = accounts.contentIdentity()
         val lease = accounts.lease()
         fun checkOwner() {
@@ -83,9 +88,12 @@ class AccountContentApi(private val context: Context,
                 .header("Accept", "*/*")
                 .header("User-Agent", userAgent)
             checkOwner()
-            // Several metadata/redirect calls form one user operation, not separate
-            // full timeout budgets that could leave a tap waiting for minutes.
-            if (deadline - System.nanoTime() <= 0) throw java.net.SocketTimeoutException("播放请求超时")
+            // Several metadata/redirect calls form one user operation. Each exchange gets its
+            // own slice so a slow catalogue request cannot starve the metadata lookup, while
+            // the operation as a whole stays bounded.
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) throw java.net.SocketTimeoutException("播放请求超时")
+            val requestDeadline = System.nanoTime() + minOf(remaining, TimeUnit.MILLISECONDS.toNanos(REQUEST_BUDGET_MS))
             val timingStage = when {
                 path == "/v1/track/baseInfo" -> "metadata"
                 path.startsWith("/mobile/redirect/") -> "redirect"
@@ -98,8 +106,8 @@ class AccountContentApi(private val context: Context,
             timingStage?.let { StartupTiming.mark("${it}_request") }
             val outbound = builder.build()
             val response = try {
-                if (path == "/v1/track/baseInfo") HedgedPlaybackRequest.execute(ownedClient, outbound, deadline)
-                else ownedClient.newCall(outbound).also { it.timeout().deadlineNanoTime(deadline) }.execute()
+                if (path == "/v1/track/baseInfo") HedgedPlaybackRequest.execute(ownedClient, outbound, requestDeadline)
+                else ownedClient.newCall(outbound).also { it.timeout().deadlineNanoTime(requestDeadline) }.execute()
             } finally { timingStage?.let { StartupTiming.mark("${it}_response") } }
             try { checkOwner() } catch (failure: Exception) { response.close(); throw failure }
             response
