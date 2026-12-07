@@ -13,52 +13,50 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** The effects shipped with the app; ids match the server's effect ids. */
+/** The effects shipped with the app; ids match the original client's effect ids. */
+internal data class BundledEffect(val id: Int, val name: String, val needVip: Boolean = false)
+
+/**
+ * Every pack is bundled, so the panel can list them without asking the server. Entitlement is
+ * the only thing the client still decides: the member-only packs are greyed out until the
+ * account's membership is known to be active.
+ */
 internal val BUNDLED_EFFECTS = listOf(
-    2 to "清澈人声",
-    4 to "音量均衡",
-    12 to "高频修复",
-    15 to "快节奏",
-    7 to "恐怖悬疑",
-    5 to "智能降噪",
-    10 to "人声独享",
+    BundledEffect(2, "清澈人声"),
+    BundledEffect(4, "音量均衡", needVip = true),
+    BundledEffect(12, "高频修复", needVip = true),
+    BundledEffect(15, "快节奏", needVip = true),
+    BundledEffect(7, "恐怖悬疑", needVip = true),
+    BundledEffect(5, "智能降噪", needVip = true),
+    BundledEffect(10, "人声独享", needVip = true),
 )
 
 @Composable
 fun SoundEffectPanel(
     current: Int?,
-    entries: List<SoundEffectApi.Entry>?,
-    failed: Boolean,
+    vip: Boolean,
+    vipPending: Boolean,
     enabled: Boolean,
     onSelect: (Int?) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         EffectRow("关闭", current == null, enabled, null) { onSelect(null) }
-        if (entries == null && !failed) {
-            Text("正在获取可用音效…", modifier = Modifier.padding(vertical = 12.dp))
-            return@Column
-        }
-        if (entries == null) {
+        if (vipPending) {
             Text(
-                if (failed) "暂时无法获取可用音效，请稍后重试" else "正在获取可用音效…",
-                modifier = Modifier.padding(vertical = 12.dp),
+                "正在确认会员状态…",
+                modifier = Modifier.padding(vertical = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            return@Column
         }
-        // Only packs we actually ship can be applied; the rest are listed as unavailable.
-        val bundled = entries.filter { it.id in BUNDLED_EFFECTS.map(Pair<Int, String>::first) }
-        if (bundled.isEmpty()) {
-            Text("当前节目暂无可用的内置音效", modifier = Modifier.padding(vertical = 12.dp))
-            return@Column
-        }
-        bundled.forEach { entry ->
-            val usable = !entry.needVip || entry.authorized
+        BUNDLED_EFFECTS.forEach { effect ->
+            val usable = !effect.needVip || vip
             EffectRow(
-                label = if (usable) entry.name else "${entry.name}（会员）",
-                selected = current == entry.id,
+                label = if (usable) effect.name else "${effect.name}（会员）",
+                selected = current == effect.id,
                 enabled = enabled && usable,
                 hint = if (usable) null else "开通会员后可用",
-            ) { onSelect(entry.id) }
+            ) { onSelect(effect.id) }
         }
     }
 }
