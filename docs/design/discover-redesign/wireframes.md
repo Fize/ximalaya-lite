@@ -4,6 +4,9 @@
 > 分支：`feat/discover-redesign`（worktree：`~/github.com/shixi-discover-redesign`）
 > 依据：`product-ux-workflow` Stage 2 + `custom-ui-spec`（Material 3，Android Compose）。
 > 线框图为布局示意；**尺寸以 §6 标注为准（精确 dp）**，ASCII 图的字符对齐不代表像素位置。
+>
+> **变更（本次改动）**：产品已不提供直播间。本文中 F3（广播 → 直播间）、W-05 直播间、
+> 直播卡与直播交互等章节仅作历史记录；当前广播 Tab 只包含电台。
 
 ---
 
