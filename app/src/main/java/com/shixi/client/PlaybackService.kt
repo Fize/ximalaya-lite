@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.collectLatest
 class PlaybackService : MediaSessionService() {
     private lateinit var session: MediaSession
     private lateinit var engine: ExoPlayer
+    private val effectProcessor = SoundEffectProcessor()
     private lateinit var controlled: Player
     private lateinit var recovery: PlaybackRecovery
     private lateinit var albumQueue: AlbumPlaybackQueue
@@ -248,9 +249,10 @@ class PlaybackService : MediaSessionService() {
             catch (failure: com.shixi.protocol.ContentAccessException) { throw failure }
             catch (_: Exception) { throw IOException("无法获取播放地址") }
         }
-        engine = ExoPlayer.Builder(this).setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DataSource.Factory { AccountMediaDataSource(source.createDataSource(), accounts::contentIdentity) })
+        engine = ExoPlayer.Builder(this, SoundEffectRenderersFactory(this, effectProcessor)).setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DataSource.Factory { AccountMediaDataSource(source.createDataSource(), accounts::contentIdentity) })
             .setLoadErrorHandlingPolicy(DefaultLoadErrorHandlingPolicy(1)))
             .setSeekBackIncrementMs(15_000).setSeekForwardIncrementMs(30_000).build()
+        SoundEffects.attach(this, effectProcessor)
         engine.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_SPEECH).build(), true)
         engine.setHandleAudioBecomingNoisy(true)
         engine.setWakeMode(C.WAKE_MODE_NETWORK)
