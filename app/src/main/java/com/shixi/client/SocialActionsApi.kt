@@ -2,6 +2,7 @@ package com.shixi.client
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,9 +34,19 @@ internal class SocialActionsApi(context: Context, private val accounts: AccountM
         }.build()
         owned.newCall(request).execute().use { response ->
             if (!accounts.current(lease)) throw IOException("账号状态已变化")
-            if (!response.isSuccessful) throw IOException("操作未成功，请重试")
-            val result = try { JSONObject(response.body.string()) } catch (_: Exception) { throw IOException("操作结果暂不可确认") }
-            if (!result.has("ret") || result.optInt("ret", -1) != 0) throw IOException("操作未成功，请重试")
+            val text = response.body.string()
+            if (!response.isSuccessful) {
+                Log.w("SocialApi", "$path http=${response.code} body=${text.take(240)}")
+                throw IOException("操作未成功，请重试")
+            }
+            val result = try { JSONObject(text) } catch (_: Exception) {
+                Log.w("SocialApi", "$path unparsable body=${text.take(240)}")
+                throw IOException("操作结果暂不可确认")
+            }
+            if (!result.has("ret") || result.optInt("ret", -1) != 0) {
+                Log.w("SocialApi", "$path ret=${result.optInt("ret", -1)} msg=${result.optString("msg")} body=${text.take(240)}")
+                throw IOException("操作未成功，请重试")
+            }
             return result
         }
     }
@@ -50,10 +61,24 @@ internal class SocialActionsApi(context: Context, private val accounts: AccountM
             chain.proceed(chain.request())
         }.build()
         owned.newCall(req).execute().use { res ->
-            if (!accounts.current(lease) || !res.isSuccessful) throw IOException("点赞状态暂不可用")
-            val json = JSONObject(res.body.string())
-            if (json.optInt("ret", -1) != 0) throw IOException("点赞状态暂不可用")
-            val list = json.optJSONArray("data") ?: try { JSONArray(json.optString("data")) } catch (_: Exception) { throw IOException("点赞状态暂不可用") }
+            if (!accounts.current(lease)) throw IOException("点赞状态暂不可用")
+            val text = res.body.string()
+            if (!res.isSuccessful) {
+                Log.w("SocialApi", "likeStatus http=${res.code} body=${text.take(240)}")
+                throw IOException("点赞状态暂不可用")
+            }
+            val json = try { JSONObject(text) } catch (_: Exception) {
+                Log.w("SocialApi", "likeStatus unparsable body=${text.take(240)}")
+                throw IOException("点赞状态暂不可用")
+            }
+            if (json.optInt("ret", -1) != 0) {
+                Log.w("SocialApi", "likeStatus ret=${json.optInt("ret", -1)} msg=${json.optString("msg")} body=${text.take(240)}")
+                throw IOException("点赞状态暂不可用")
+            }
+            val list = json.optJSONArray("data") ?: try { JSONArray(json.optString("data")) } catch (_: Exception) {
+                Log.w("SocialApi", "likeStatus shape body=${text.take(240)}")
+                throw IOException("点赞状态暂不可用")
+            }
             for (index in 0 until list.length()) {
                 val row = list.optJSONObject(index) ?: continue
                 if (row.optLong("trackId") == trackId && row.has("isLike")) return row.getBoolean("isLike")
