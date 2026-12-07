@@ -71,6 +71,7 @@ class EffectPacksVerification : Instrumentation() {
                 produced.write(bytes)
                 chunk += size
             }
+            val fallback = processor.lastFallback
             processor.queueEndOfStream(); processor.reset()
             val p = produced.toByteArray()
             val d = meanDiff(tone, p)
@@ -79,7 +80,7 @@ class EffectPacksVerification : Instrumentation() {
                 d > 1.0 -> "APPLIED"
                 else -> "PASSTHROUGH"
             }
-            return "out=${p.size}/${tone.size}B rms ${"%.0f".format(rms(tone))}->${"%.0f".format(rms(p))} diff=${"%.0f".format(d)} $verdict"
+            return "out=${p.size}/${tone.size}B rms ${"%.0f".format(rms(tone))}->${"%.0f".format(rms(p))} diff=${"%.0f".format(d)} $verdict fallback=$fallback"
         }
         fun measure(id: Int, rate: Int, channels: Int): String = measurePcm(id, signal(rate, channels, 1.0), rate, channels)
         try {
