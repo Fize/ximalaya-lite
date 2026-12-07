@@ -508,6 +508,7 @@ class MainActivity : ComponentActivity() {
                                     vipPending = vipPending,
                                     enabled = SoundEffects.supported(),
                                     notApplied = SoundEffects.notApplied,
+                                    notAppliedReason = SoundEffects.notAppliedReason,
                                 ) { id -> if (SoundEffects.select(context, id)) sheet = null }
                             }
                             "sleep" -> SleepTimerPanel { minutes -> val c = controller

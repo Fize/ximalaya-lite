@@ -38,13 +38,20 @@ fun SoundEffectPanel(
     vipPending: Boolean,
     enabled: Boolean,
     notApplied: Boolean = false,
+    notAppliedReason: String? = null,
     onSelect: (Int?) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         EffectRow("关闭", current == null, enabled, null) { onSelect(null) }
         if (current != null && notApplied) {
+            val message = when (notAppliedReason) {
+                "init" -> "音效引擎初始化失败，已回退原始音频"
+                "no_output" -> "该音效没有输出，已回退原始音频"
+                "no_change" -> "该音效对当前节目没有产生变化，保留原始音频"
+                else -> "当前节目未检测到该音效的效果，已回退原始音频"
+            }
             Text(
-                "当前节目未检测到该音效的效果，已回退原始音频",
+                message,
                 modifier = Modifier.padding(vertical = 6.dp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error,

@@ -20,6 +20,8 @@ class SoundEffectRenderersFactory(
         enableAudioTrackPlaybackParams: Boolean,
     ): AudioSink = DefaultAudioSink.Builder(context)
         .setAudioProcessors(arrayOf<AudioProcessor>(processor))
-        .setEnableFloatOutput(enableFloatOutput)
+        // The hiSound engine consumes integer PCM. Float output made injectFormat label
+        // 32-bit samples as "f16", so every pack failed to start and fell back to dry audio.
+        .setEnableFloatOutput(false)
         .build()
 }
