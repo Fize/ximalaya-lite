@@ -470,7 +470,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (sheet != null && sheet != "queue" && sheet != "episodes" && sheet != "comments") ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     Column(Modifier.fillMaxWidth().then(if (sheet == "sleep") Modifier.imePadding() else Modifier).heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
-                        Text(when (sheet) { "speed" -> "播放速度"; "sleep" -> "定时停止"; "skip" -> "略过片头片尾"; "more" -> "节目操作"; "album-actions" -> "专辑操作"; "episodes" -> "选集"; else -> "选集" }, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                        Text(when (sheet) { "speed" -> "播放速度"; "effect" -> "音效"; "sleep" -> "定时停止"; "skip" -> "略过片头片尾"; "more" -> "节目操作"; "album-actions" -> "专辑操作"; "episodes" -> "选集"; else -> "选集" }, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         when (sheet) {
                             "album-actions" -> TextButton(onClick = { album?.let { localStore.toggleFollow(it) }; sheet = null }) { Text(if (followed.any { it.id == album?.id }) "取消本机收藏" else "收藏到本机") }
                             "more" -> moreTrack?.let { item ->
@@ -479,6 +479,26 @@ class MainActivity : ComponentActivity() {
                             }
                             "skip" -> currentTrack?.let { track -> SkipHeadTailPanel(track.albumId, remember { SkipHeadTailStore(this@MainActivity) }) { ok -> if (ok) sheet = null else showTimerFailure("设置保存失败，请重试") } }
                             "speed" -> PlaybackSpeedPanel(playbackSpeed, storageReady && controller != null) { controller?.setPlaybackSpeed(it) }
+                            "effect" -> {
+                                var entries by remember { mutableStateOf<List<SoundEffectApi.Entry>?>(null) }
+                                var failed by remember { mutableStateOf(false) }
+                                val effectTrack = currentTrack
+                                LaunchedEffect(effectTrack?.id, accountState.uid) {
+                                    if (effectTrack == null) { failed = true; return@LaunchedEffect }
+                                    runCatching { withContext(Dispatchers.IO) { SoundEffectApi(this@MainActivity).list(effectTrack.id, effectTrack.albumId) } }
+                                        .onSuccess { list ->
+                                            entries = list ?: emptyList(); failed = list == null
+                                            // Entitlement is the server's call: drop a selection the server no longer allows.
+                                            val chosen = SoundEffects.currentId
+                                            val allowed = list?.any { it.id == chosen && (!it.needVip || it.authorized) } == true
+                                            if (chosen != null && !allowed) SoundEffects.select(this@MainActivity, null)
+                                        }
+                                        .onFailure { failed = true }
+                                }
+                                SoundEffectPanel(SoundEffects.currentId, entries, failed, SoundEffects.supported()) { id ->
+                                    if (SoundEffects.select(this@MainActivity, id)) sheet = null
+                                }
+                            }
                             "sleep" -> SleepTimerPanel { minutes -> val c = controller
                                 if (c == null) { showTimerFailure("播放器尚未连接") } else {
                                     try {
@@ -548,6 +568,7 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 if (liveItem == null) {
+                                if (SoundEffects.supported()) PlayerAction(AppIcon.Headphones, if (SoundEffects.currentId == null) "音效" else "音效·开", Modifier.weight(1f), enabled = currentTrack != null) { sheet = "effect" }
                                 PlayerAction(AppIcon.Skip, "略过头尾", Modifier.weight(1f), enabled = currentTrack != null) { sheet = "skip" }
                                 PlayerAction(AppIcon.Speed, speedText(playbackSpeed), Modifier.weight(1f)) { sheet = "speed" }
                                 PlayerAction(AppIcon.Comment, "评论", Modifier.weight(1f), enabled = currentTrack != null, count = commentCount) { sheet = "comments" }
