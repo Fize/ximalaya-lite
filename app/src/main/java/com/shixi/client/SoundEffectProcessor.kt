@@ -68,7 +68,9 @@ class SoundEffectProcessor : BaseAudioProcessor() {
             // yet (first buffer, or after reset). Copying a buffer into itself is an
             // IllegalArgumentException, so drain calls stay empty and data is staged first.
             val size = inputBuffer.remaining()
-            if (size == 0) { replaceOutputBuffer(0); return }
+            // An empty input must produce an empty output. replaceOutputBuffer() only clears an
+            // existing buffer, leaving its limit at capacity, so it has to be flipped to zero.
+            if (size == 0) { replaceOutputBuffer(0).flip(); return }
             if (passthrough.size < size) passthrough = ByteArray(size)
             inputBuffer.get(passthrough, 0, size)
             val out = replaceOutputBuffer(size)
