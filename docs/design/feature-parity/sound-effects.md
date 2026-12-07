@@ -82,7 +82,7 @@ Headers: user-agent: ting_9.4.74.3(Android) | Accept: */* | Cookie2: $version=1 
 | `jniLibs/arm64-v8a/libhisound.so`、`libijkffmpeg.so` | 引擎（4KB 页对齐） |
 | `assets/effects/{id}/{包名}/…` | 内置 7 个包 |
 | `EffectPackStore` | 首启释放 assets 到官方目录布局；页大小能力检测 |
-| `SoundEffectProcessor` | media3 `BaseAudioProcessor` 移植，见下 |
+| `SoundEffectProcessor` | media3 `BaseAudioProcessor` 移植；空输入、引擎无输出/全 0 时回退 dry PCM，并上报「未生效」，见 3.3 |
 | `SoundEffectRenderersFactory` | 覆写 `buildAudioSink` → `DefaultAudioSink.Builder.setAudioProcessors` |
 | `SoundEffects` | 服务与 UI 共享的选择句柄 + 持久化 |
 | `SoundEffectPanel` | 面板：固定列出 7 个内置包，会员包按账号会员状态置灰 |
@@ -113,20 +113,44 @@ Headers: user-agent: ting_9.4.74.3(Android) | Accept: */* | Cookie2: $version=1 
 其余官方包（助眠音效、音乐厅/咖啡馆/图书馆环境音、黑胶/磁带模拟等）体积大且多为音频素材，
 未内置；如需可后续做「用户导入」。
 
+### 3.3 失效回退与「未生效」标记
+
+- 未选音效：逐字节透传，不进入引擎。
+- 选了音效但引擎初始化失败，或该 buffer 没有输出，或输出全 0 且引擎自本次选择以来从未产出非零帧：
+  用 dry copy 回退原始 PCM，保证不会静音。
+- 输出与输入逐字节相同（例如 `#12` 在 44.1k 立体声下）→ 不替换（本来就是原始音频），但标记为未生效。
+- 连续 8 个回退 buffer 才置位 `SoundEffects.notApplied`，连续 8 个有效 buffer 才清除，避免瞬态抖动。
+- UI：播放器按钮显示「音效·未生效」，面板顶部提示「当前节目未检测到该音效的效果，已回退原始音频」，
+  选中项追加「（未生效）」。
+
 ---
 
 ## 4. 已验证（4KB / API 34 模拟器）
 
 ```
-engineSupported=true               bundled=[2,4,5,7,10,12,15]
-AudioProcessor: configure → 44100/2ch/PCM16
-rms in=8484.8 out=6398.0           mean|in-out|=1999.9  → EFFECT APPLIED
+engineSupported=true               version=0.7.8       bundled=[2,4,5,7,10,12,15]
+empty input output=0               passthrough identical=true
+agc tone lastFallback=true identical=true notApplied=true
 select(2)=true hasEffect=true      select(null)=true hasEffect=false
 持久化: shared_prefs/sound-effects.xml → selected-id=2
 真实播放(广播): /proc/<pid>/maps 含 libhisound.so, libijkffmpeg.so
                hisound: "filter_graph.limiter"/"resampler2"/"output_loudness"/"sink" → Playing
                audio_flinger: MIXER, Standby: no, 48000 Hz；无错误日志
 ```
+
+全包矩阵（`EffectPacksVerification`；diff = 逐样本平均绝对差，>1 视为生效）：
+
+| id | 44.1k/2ch 合成 | 48k/1ch 合成 | 44.1k/2ch 语音 | 结论 |
+|---|---|---|---|---|
+| 2 清澈人声 | APPLIED 5473 | APPLIED 5782 | APPLIED 4484 | 生效 |
+| 4 音量均衡 | 回退 dry（AGC 对非语音不出帧） | 回退 dry | APPLIED 2217 | 只在语音上工作 |
+| 5 智能降噪 | APPLIED 3574 | APPLIED 5388 | APPLIED 2892 | 生效 |
+| 7 恐怖悬疑 | APPLIED 5470 | APPLIED 4168 | APPLIED 3860 | 生效 |
+| 10 人声独享 | APPLIED 4297（纯音接近静音） | APPLIED 4400 | APPLIED 2892 | 生效 |
+| 12 高频修复 | 直通（diff 0） | 轻微 248 | 直通（diff 0） | HiBWE 面向 14k 输入，44.1k 立体声无变化 |
+| 15 快节奏 | APPLIED 7915 | APPLIED 4733 | APPLIED 3507 | 时间伸缩，输出变长 |
+
+切换 `2 → 4 → 7 → 2 → 15` 均能重建引擎；选「关闭」后输出与输入逐字节一致。
 
 ---
 
