@@ -78,7 +78,10 @@ class SoundEffectProcessor : BaseAudioProcessor() {
             out.flip()
             return
         }
-        val out = replaceOutputBuffer(maxOf(inputBuffer.remaining() * 2, PULL_BYTES))
+        val size = inputBuffer.remaining()
+        val out = replaceOutputBuffer(maxOf(size * 2, PULL_BYTES))
+        if (passthrough.size < size) passthrough = ByteArray(size)
+        inputBuffer.duplicate().get(passthrough, 0, size)
         try {
             while (inputBuffer.hasRemaining()) {
                 val take = minOf(PUSH_BYTES, inputBuffer.remaining())
@@ -91,12 +94,12 @@ class SoundEffectProcessor : BaseAudioProcessor() {
             }
             drainInto(engine, out)
         } catch (_: Throwable) {
-            // Engine failure must never break playback: fall back to silence for this buffer.
+            // Engine failure must never break playback; the dry copy below keeps audio flowing.
         }
+        // A pack that produces nothing for this buffer (or a failed engine) must not silence
+        // the stream: emit the untouched input instead.
+        if (out.position() == 0 && size > 0) out.put(passthrough, 0, size)
         out.flip()
-        if (out.position() == 0) {
-            // Nothing produced: emit the original audio rather than dropping it.
-        }
     }
 
     override fun onQueueEndOfStream() {
@@ -150,6 +153,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
             appliedRevision = revision
             created
         }.getOrElse {
+            android.util.Log.w("SoundEffect", "pipeline init failed for " + dir, it)
             releasePipeline()
             null
         }
