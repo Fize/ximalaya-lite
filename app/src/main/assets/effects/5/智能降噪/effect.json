@@ -1,0 +1,24 @@
+{
+    "min_sdk_version": "0.7.0",
+    "max_sdk_version": "0.8.0",
+    "compatible_with_replay_gain": true,
+    "enable": true,
+    "modules": {
+        "net0": {
+            "class": "DeepFilterNet",
+            "parameters": {
+                "model_path": "model_keepbgm_conv32_gru128.bin",
+                "model_config_path": "model_keepbgm_conv32_gru128.conf",
+                "process_channels": 1,
+                "discard_bgm": true
+            },
+            "links": {
+                "out": "resampler2.in"
+            }
+        }
+    },
+    "port_aliases": {
+        "in": "net0.in",
+        "out": "net0.out"
+    }
+}

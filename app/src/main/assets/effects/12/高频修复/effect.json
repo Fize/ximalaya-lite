@@ -1,0 +1,21 @@
+{
+    "min_sdk_version": "0.7.0",
+    "max_sdk_version": "0.8.0",
+    "compatible_with_replay_gain": true,
+    "enable": true,
+    "modules": {
+        "hibwe0": {
+            "class": "HiBWE",
+            "parameters": {
+                "bwe_in_sample_rate": 14000
+            },
+            "links": {
+                "out": "resampler2.in"
+            }
+        }
+    },
+    "port_aliases": {
+        "in": "hibwe0.in",
+        "out": "hibwe0.out"
+    }
+}
