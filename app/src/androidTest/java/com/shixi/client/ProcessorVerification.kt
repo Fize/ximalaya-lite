@@ -95,6 +95,33 @@ class ProcessorVerification : Instrumentation() {
             say("passthrough identical=" + plainBytes.contentEquals(pcm) + " bytes=" + plainBytes.size)
             plain.queueEndOfStream(); plain.reset()
 
+            // AGC (id 4) gates on non-speech input and yields no frames; the processor must
+            // emit the dry PCM and flag the effect as not applied.
+            run {
+                val agcDir = EffectPackStore.workDir(app, 4)
+                val agcJson = EffectPackStore.configJson(app, 4)
+                if (agcDir != null && agcJson != null) {
+                    val agc = SoundEffectProcessor()
+                    agc.configure(format)
+                    agc.setEffect(agcDir, agcJson)
+                    val agcBytes = java.io.ByteArrayOutputStream()
+                    var offset = 0
+                    while (offset < pcm.size) {
+                        val n = minOf(4096, pcm.size - offset)
+                        val agcIn = ByteBuffer.allocateDirect(n).order(ByteOrder.nativeOrder())
+                        agcIn.put(pcm, offset, n); agcIn.flip()
+                        agc.queueInput(agcIn)
+                        val agcOut = agc.getOutput()
+                        val chunk = ByteArray(agcOut.remaining()); agcOut.get(chunk)
+                        agcBytes.write(chunk)
+                        offset += n
+                    }
+                    val agcPcm = agcBytes.toByteArray()
+                    SoundEffects.syncNotApplied()
+                    say("agc tone lastFallback=" + agc.lastFallback + " identical=" + agcPcm.contentEquals(pcm) + " notApplied=" + SoundEffects.notApplied)
+                }
+            }
+
             // Glue check: the same path the player service uses (attach + select).
             val wired = SoundEffectProcessor()
             SoundEffects.attach(app, wired)
