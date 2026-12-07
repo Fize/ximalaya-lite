@@ -75,6 +75,26 @@ class ProcessorVerification : Instrumentation() {
             processor.reset()
             say("reset ok")
 
+            // Regression: an empty input must produce an empty output. replaceOutputBuffer()
+            // only clears, so a missing flip used to hand a full stale buffer to the sink.
+            val empty = SoundEffectProcessor()
+            empty.configure(format)
+            empty.queueInput(ByteBuffer.allocateDirect(0))
+            say("empty input output=" + empty.getOutput().remaining())
+            empty.queueEndOfStream(); empty.reset()
+
+            // With no pack selected the chain must be a byte-identical passthrough.
+            val plain = SoundEffectProcessor()
+            plain.configure(format)
+            val dry = ByteBuffer.allocateDirect(pcm.size).order(ByteOrder.nativeOrder())
+            dry.put(pcm); dry.flip()
+            plain.queueInput(dry)
+            val plainOut = plain.getOutput()
+            val plainBytes = ByteArray(plainOut.remaining())
+            plainOut.get(plainBytes)
+            say("passthrough identical=" + plainBytes.contentEquals(pcm) + " bytes=" + plainBytes.size)
+            plain.queueEndOfStream(); plain.reset()
+
             // Glue check: the same path the player service uses (attach + select).
             val wired = SoundEffectProcessor()
             SoundEffects.attach(app, wired)
