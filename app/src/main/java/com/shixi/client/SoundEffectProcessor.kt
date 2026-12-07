@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.shixi.client
 
 import androidx.media3.common.C
@@ -32,6 +34,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
     private var presentationSeconds = 0.0
     private var push = arrayOf(ByteArray(PUSH_BYTES))
     private var pull = arrayOf(ByteArray(PULL_BYTES))
+    private var passthrough = ByteArray(0)
 
     /** Called from the UI thread; the audio thread picks it up on the next buffer. */
     fun setEffect(dir: File?, json: String?) {
@@ -59,10 +62,17 @@ class SoundEffectProcessor : BaseAudioProcessor() {
     }
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val engine = ensurePipeline(inputBuffer)
+        val engine = ensurePipeline()
         if (engine == null) {
-            val out = replaceOutputBuffer(inputBuffer.remaining())
-            out.put(inputBuffer)
+            // BaseAudioProcessor hands out a shared EMPTY_BUFFER while no output buffer exists
+            // yet (first buffer, or after reset). Copying a buffer into itself is an
+            // IllegalArgumentException, so drain calls stay empty and data is staged first.
+            val size = inputBuffer.remaining()
+            if (size == 0) { replaceOutputBuffer(0); return }
+            if (passthrough.size < size) passthrough = ByteArray(size)
+            inputBuffer.get(passthrough, 0, size)
+            val out = replaceOutputBuffer(size)
+            out.put(passthrough, 0, size)
             out.flip()
             return
         }
@@ -102,10 +112,10 @@ class SoundEffectProcessor : BaseAudioProcessor() {
     }
 
     override fun onReset() {
+        // The selection belongs to SoundEffects, not to this player instance. Clearing it here
+        // silently dropped the effect after any reset (stop, error, item change) while the UI
+        // kept showing it as enabled.
         releasePipeline()
-        workPath = null
-        packJson = null
-        revision = 0
         appliedRevision = -1
         presentationSeconds = 0.0
     }
@@ -122,7 +132,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         }
     }
 
-    private fun ensurePipeline(inputBuffer: ByteBuffer): Pipeline? {
+    private fun ensurePipeline(): Pipeline? {
         val dir = workPath ?: return null
         val json = packJson ?: return null
         val current = pipeline
@@ -140,7 +150,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         }.getOrElse {
             releasePipeline()
             null
-        }.also { if (it == null) inputBuffer.rewind() }
+        }
     }
 
     /** The engine template carries source/sink placeholders that must match the real output format. */
