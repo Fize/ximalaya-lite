@@ -26,6 +26,15 @@ class SoundEffectProcessor : BaseAudioProcessor() {
     @Volatile private var packJson: String? = null
     @Volatile private var revision = 0
 
+    /** True when the last buffer had to fall back to the dry PCM (or the pack changed nothing). */
+    @Volatile var lastFallback = false
+        private set
+    private var appliedBuffers = 0
+    private var fallbackBuffers = 0
+
+    /** True once the engine has produced any non-zero frame for this pack/format. */
+    private var everProduced = false
+
     private var pipeline: Pipeline? = null
     private var appliedRevision = -1
     private var sampleRate = 0
@@ -41,6 +50,10 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         workPath = dir?.absolutePath
         packJson = json
         revision++
+        appliedBuffers = 0
+        fallbackBuffers = 0
+        everProduced = false
+        lastFallback = false
     }
 
     fun clearEffect() = setEffect(null, null)
@@ -58,6 +71,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         bytesPerFrame = inputAudioFormat.bytesPerFrame
         presentationSeconds = 0.0
         appliedRevision = -1
+        resetVerdict()
         return inputAudioFormat
     }
 
@@ -76,6 +90,8 @@ class SoundEffectProcessor : BaseAudioProcessor() {
             val out = replaceOutputBuffer(size)
             out.put(passthrough, 0, size)
             out.flip()
+            // An effect that is selected but whose engine failed to start is a fallback case.
+            if (workPath != null) markFallbackBuffer() else resetVerdict()
             return
         }
         val size = inputBuffer.remaining()
@@ -97,9 +113,58 @@ class SoundEffectProcessor : BaseAudioProcessor() {
             // Engine failure must never break playback; the dry copy below keeps audio flowing.
         }
         // A pack that produces nothing for this buffer (or a failed engine) must not silence
-        // the stream: emit the untouched input instead.
-        if (out.position() == 0 && size > 0) out.put(passthrough, 0, size)
+        // the stream: emit the untouched input instead. An all-zero engine buffer while the
+        // input carries signal is the same failure. Identical output means the pack is a no-op
+        // on this content; the sample is already the dry one, so only the marker is needed.
+        val hasSignal = size > 0 && hasSignal(passthrough, size)
+        val produced = out.position()
+        if (hasSignal && produced > 0 && !allZero(out, produced)) everProduced = true
+        // Only a pack that has never produced a non-zero frame is considered broken. Voice
+        // isolation legitimately outputs silence on non-vocal passages, so zero frames alone
+        // are not a failure once the engine has shown it can work.
+        val failed = hasSignal && !everProduced && (produced == 0 || allZero(out, produced))
+        if (failed) {
+            out.clear()
+            out.put(passthrough, 0, size)
+            markFallbackBuffer()
+        } else if (hasSignal && produced == size && sameAsDry(out, passthrough, size)) {
+            markFallbackBuffer()
+        } else if (hasSignal && produced > 0) {
+            markAppliedBuffer()
+        }
         out.flip()
+    }
+
+    private fun markFallbackBuffer() {
+        appliedBuffers = 0
+        if (++fallbackBuffers < FALLBACK_BUFFERS) return
+        lastFallback = true
+        SoundEffects.markFallback()
+    }
+
+    private fun markAppliedBuffer() {
+        fallbackBuffers = 0
+        if (++appliedBuffers < APPLIED_BUFFERS) return
+        lastFallback = false
+        SoundEffects.markApplied()
+    }
+
+    private fun hasSignal(bytes: ByteArray, size: Int): Boolean {
+        var i = 0
+        while (i < size) { if (bytes[i] != 0.toByte()) return true; i += 2 }
+        return false
+    }
+
+    private fun allZero(buffer: ByteBuffer, size: Int): Boolean {
+        var i = 0
+        while (i < size) { if (buffer.get(i) != 0.toByte()) return false; i += 2 }
+        return true
+    }
+
+    private fun sameAsDry(buffer: ByteBuffer, dry: ByteArray, size: Int): Boolean {
+        var i = 0
+        while (i < size) { if (buffer.get(i) != dry[i]) return false; i++ }
+        return true
     }
 
     override fun onQueueEndOfStream() {
@@ -114,6 +179,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         releasePipeline()
         presentationSeconds = 0.0
         appliedRevision = -1
+        resetVerdict()
     }
 
     override fun onReset() {
@@ -123,6 +189,15 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         releasePipeline()
         appliedRevision = -1
         presentationSeconds = 0.0
+        resetVerdict()
+    }
+
+    private fun resetVerdict() {
+        appliedBuffers = 0
+        fallbackBuffers = 0
+        everProduced = false
+        lastFallback = false
+        SoundEffects.markApplied()
     }
 
     private fun drainInto(engine: Pipeline, out: ByteBuffer) {
@@ -195,6 +270,12 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         private const val PUSH_BYTES = 4096
         private const val PULL_BYTES = 8192
         private const val MAX_PULLS = 64
+
+        /** Buffers of real processing needed before a "not applied" marker is cleared again. */
+        private const val APPLIED_BUFFERS = 8
+
+        /** Consecutive dry/zero buffers before the effect is reported as not applied. */
+        private const val FALLBACK_BUFFERS = 8
 
         /** Engine version reported upstream; effect packs gate on min/max_sdk_version around 0.7.x. */
         fun engineVersion(): String? = runCatching { Version.getVersion() }.getOrNull()

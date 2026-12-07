@@ -235,7 +235,7 @@ class MainActivity : ComponentActivity() {
                     } catch (_: Exception) { playbackState = "播放器连接失败"; connectionFailed = true } } }, androidx.core.content.ContextCompat.getMainExecutor(this@MainActivity))
                     onDispose { controller?.removeListener(listener) }
                 }
-                LaunchedEffect(controller) { while (true) { controller?.let { storageReady = it.sessionExtras.getBoolean("storageReady", false); position = it.currentPosition.coerceAtLeast(0).toFloat(); duration = PlaybackItems.duration(it).toFloat(); playbackState = PlaybackItems.status(it) }; val prefs = getSharedPreferences("sleep", MODE_PRIVATE); val deadline = if (prefs.getInt("boot", -2) == Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)) prefs.getLong("deadline", 0) else 0; sleepLabel = if (deadline == 0L) "关闭" else if (deadline > SystemClock.elapsedRealtime()) "约${(deadline - SystemClock.elapsedRealtime() + 59999) / 60000}分钟" else "即将停止"; delay(500) } }
+                LaunchedEffect(controller) { while (true) { controller?.let { storageReady = it.sessionExtras.getBoolean("storageReady", false); position = it.currentPosition.coerceAtLeast(0).toFloat(); duration = PlaybackItems.duration(it).toFloat(); playbackState = PlaybackItems.status(it) }; val prefs = getSharedPreferences("sleep", MODE_PRIVATE); val deadline = if (prefs.getInt("boot", -2) == Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)) prefs.getLong("deadline", 0) else 0; sleepLabel = if (deadline == 0L) "关闭" else if (deadline > SystemClock.elapsedRealtime()) "约${(deadline - SystemClock.elapsedRealtime() + 59999) / 60000}分钟" else "即将停止"; SoundEffects.syncNotApplied(); delay(500) } }
                 fun seekPlayback(target: Long) {
                     val player = controller ?: return
                     val track = currentTrack ?: return
@@ -507,6 +507,7 @@ class MainActivity : ComponentActivity() {
                                     vip = effectVip == true,
                                     vipPending = vipPending,
                                     enabled = SoundEffects.supported(),
+                                    notApplied = SoundEffects.notApplied,
                                 ) { id -> if (SoundEffects.select(context, id)) sheet = null }
                             }
                             "sleep" -> SleepTimerPanel { minutes -> val c = controller
@@ -578,7 +579,11 @@ class MainActivity : ComponentActivity() {
                             Spacer(Modifier.height(12.dp))
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                 if (liveItem == null) {
-                                if (SoundEffects.supported()) PlayerAction(AppIcon.Headphones, if (SoundEffects.currentId == null) "音效" else "音效·开", Modifier.weight(1f), enabled = currentTrack != null) { sheet = "effect" }
+                                if (SoundEffects.supported()) PlayerAction(AppIcon.Headphones, when {
+                                    SoundEffects.currentId == null -> "音效"
+                                    SoundEffects.notApplied -> "音效·未生效"
+                                    else -> "音效·开"
+                                }, Modifier.weight(1f), enabled = currentTrack != null) { sheet = "effect" }
                                 PlayerAction(AppIcon.Skip, "略过头尾", Modifier.weight(1f), enabled = currentTrack != null) { sheet = "skip" }
                                 PlayerAction(AppIcon.Speed, speedText(playbackSpeed), Modifier.weight(1f)) { sheet = "speed" }
                                 PlayerAction(AppIcon.Comment, "评论", Modifier.weight(1f), enabled = currentTrack != null, count = commentCount) { sheet = "comments" }
