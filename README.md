@@ -8,9 +8,9 @@
 | :---: | :---: |
 | <img src="docs/screenshots/discovery.png" width="260" alt="发现页的分类与专辑"> | <img src="docs/screenshots/library.png" width="260" alt="已收藏的专辑"> |
 
-| 播放器 | 选集 | 评论 |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/player.png" width="260" alt="播放明朝那些事儿"> | <img src="docs/screenshots/episodes.png" width="260" alt="专辑选集列表"> | <img src="docs/screenshots/comments.png" width="260" alt="单集评论列表"> |
+| 播放器 | 音效 | 选集 | 评论 |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/player.png" width="200" alt="播放页与常用操作"> | <img src="docs/screenshots/effects.png" width="200" alt="音效面板"> | <img src="docs/screenshots/episodes.png" width="200" alt="专辑选集列表"> | <img src="docs/screenshots/comments.png" width="200" alt="单集评论列表"> |
 
 ## 与原版的区别
 
@@ -18,7 +18,9 @@
 - **精简功能**：不提供礼物打赏、充值和支付入口，专注在线收听；广播中的直播间仅保留收听。
 - **简化界面**：收听、发现、我的三个页面，常用播放操作集中在播放器中。
 
-保留搜索、订阅、历史同步、连续播放、倍速、定时、跳过头尾，以及点赞和评论。暂不支持离线下载。
+保留搜索、订阅、历史同步、连续播放、倍速、定时、跳过头尾、音效，以及点赞和评论。暂不支持离线下载。
+
+音效使用本地 DSP 引擎（`libhisound`），效果包随包内置，是否需要会员由服务端的 `isNeedVip` / `isAuthorized` 决定。该引擎为 4KB 页对齐，16KB 页设备（部分 Android 15+ 新机）无法加载，此时音效入口自动隐藏。
 
 本项目非官方应用。**充值、会员开通与续费、付费内容购买需前往官方 App 完成**，本应用不提供任何购买入口；会员及付费内容仍需相应账号权益。音频内容本身包含的广告不在界面去广告范围内。
 

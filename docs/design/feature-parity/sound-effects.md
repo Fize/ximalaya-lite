@@ -1,0 +1,154 @@
+# 音效功能（服务端音效接入）· 结论与实现
+
+> 面向实现与维护的定稿文档。只保留结论、原理与验证数据；推导过程与已证伪的假设不再保留。
+> 相关：`progress.md`（整体路线图）、`libencrypt-natives.md`（libencrypt 的 47 个 native 参考表）。
+
+---
+
+## 1. 结论
+
+音效（清澈人声/音量均衡/智能降噪等）由**本地 DSP 引擎 + 服务端下发的效果包**共同构成：
+
+- **引擎**：`libhisound.so` + `libijkffmpeg.so`，通过 `Pipeline` 处理 PCM
+- **效果包**：`effect.json` 描述 DSP 模块图（EQ/压缩/降噪/混响…），算法在 so 里
+- **权限**：由服务端字段 `isNeedVip` / `isAuthorized` 决定，客户端不自行放行
+
+效果包随 APK 内置，不做在线下载 —— 取包所需的 `play_url_key` 在本项目内不可得（原因见第 5 节），
+也没有替代来源。是否需要会员由服务端字段决定，取不到的包直接不展示。
+
+---
+
+## 2. 原版行为（已验证的机制）
+
+### 2.1 接口
+
+```
+GET https://mobile.ximalaya.com/mobile-playpage/playpage/track/qualityAndEffect/{trackId}/ts-{毫秒}
+    ?albumId={albumId}&device=android[&effectSdkVersion=…][&canPlaySound=…][&canPlayDolby=…]
+Headers: user-agent: ting_9.4.74.3(Android) | Accept: */* | Cookie2: $version=1 | Cookie: …
+```
+
+必要条件（缺一即 `ret:-1`）：路径带 `/ts-{毫秒}`、查询带 `device=android`、头带 `Cookie2: $version=1`。
+
+响应 `data.soundEffectInfo`：
+
+```jsonc
+{ "soundEffects": [ { "id":2, "name":"清澈人声", "desc":"…", "isNeedVip":false, "isAuthorized":true,
+                      "downloadUrl":"<密文>", "md5":"…", "effectVersion":5, "canLowDevice":true } ],
+  "version":…, "sampleTimes":6, "vipGuide":{…}, "encryptVersion":1 }
+```
+
+- `effectSdkVersion` 被服务端**严格校验**：只接受已知值（实测 `0.7.8` 通过，其余报错）；不带该参数也可正常返回。
+- **Cookie 的身份前缀与 token 必须成对**：只发 `1&_device=…&<版本>;` 而不带 `1&_token=…;` 时，
+  服务端把调用方当成"已登出的账号"，**把所有音效都标成 `isNeedVip=true, isAuthorized=false`**
+  （免费项 清澈人声 也会被降级）。未登录时只发 `channel=…;impl=…;osversion=…;` 即可。
+- 匿名与登录态返回不同：匿名只有免费项可用；登录后按账号下发并给出 `isAuthorized`。
+
+### 2.2 权限与状态
+
+```
+可用 = !isNeedVip || isAuthorized || (isNeedVip && 会员)
+```
+
+引擎状态机：`0` 关闭 / `100` 试听中 / `150` 正式生效。
+
+### 2.3 包与引擎
+
+| 环节 | 规则 |
+|---|---|
+| 目录 | `filesDir/sound_effect/un_zip_se_{id}__{effectVersion}/{包名}/effect.json` |
+| 完整性 | 服务端给 `md5` 时校验 |
+| 版本门禁 | `effect.json` 的 `min_sdk_version`/`max_sdk_version` 对比 `Version.getVersion()`（本包为 `0.7.0~0.8.0`，引擎 0.7.8） |
+| 引擎初始化 | `init(workPath, createEffectsConfig(false) + 注入音频格式)` → `reinitModule(workPath, 包JSON)` → `play()` |
+| 处理 | `pushPcm(buffers, 字节偏移, 帧数, 时间戳, eos)` / `pullPcm(...)` |
+| 格式注入 | 把 `channel_layout`/`sample_format`/`sample_rate` 写进模板的 `modules.source`、`modules.sink` |
+
+官方把引擎放在播放进程，加解密库在另一进程；本项目沿用同样的隔离：
+`libhisound`/`libijkffmpeg` 在主进程（播放侧），`libencrypt` 只在 `:historySigner` 进程。
+
+---
+
+## 3. 本项目的实现
+
+| 文件 | 职责 |
+|---|---|
+| `com/ximalaya/audalgs/hisound/*` | 引擎桥接。**`Pipeline` 必须保留 `long mNativePipeline` 字段名**，方法名固定为 `native_*`；`HiSoundException(int,String)` 等异常构造签名不可改；加载顺序 `ijkffmpeg` → `hisound` |
+| `jniLibs/arm64-v8a/libhisound.so`、`libijkffmpeg.so` | 引擎（4KB 页对齐） |
+| `assets/effects/{id}/{包名}/…` | 内置 7 个包 |
+| `EffectPackStore` | 首启释放 assets 到官方目录布局；页大小能力检测 |
+| `SoundEffectProcessor` | media3 `BaseAudioProcessor` 移植，见下 |
+| `SoundEffectRenderersFactory` | 覆写 `buildAudioSink` → `DefaultAudioSink.Builder.setAudioProcessors` |
+| `SoundEffects` | 服务与 UI 共享的选择句柄 + 持久化 |
+| `SoundEffectApi` | 读取服务端效果列表（权限字段） |
+| `SoundEffectPanel` | 面板：仅渲染「服务端下发 ∩ 内置」，未授权置灰 |
+
+### 3.1 AudioProcessor 契约映射（ExoPlayer2 → media3）
+
+| 原版 | media3 |
+|---|---|
+| `audio.j`（BaseAudioProcessor） | `androidx.media3.common.audio.BaseAudioProcessor` |
+| `b(a.a)` | `onConfigure(AudioFormat)` |
+| `h()` / `i()` / `j()` | `onQueueEndOfStream()` / `onFlush()` / `onReset()` |
+| `c()` | `getOutput()` |
+| `a(ByteBuffer)` | `queueInput` 由子类实现，用 `replaceOutputBuffer(n)` 换缓冲 |
+| 无对应 | media3 无 `onRelease`，释放逻辑放 `onReset()` |
+
+### 3.2 内置包清单（共 7 个，原始 2.18 MB）
+
+| id | 名称 | 说明 |
+|---|---|---|
+| 2 | 清澈人声 | 人声增强（EQ + 压缩 + 去齿音 + 限制） |
+| 4 | 音量均衡 | AGC |
+| 12 | 高频修复 | 带宽扩展 |
+| 15 | 快节奏 | VAD 跳静音 |
+| 7 | 恐怖悬疑 | 混响 + 立体声展宽 |
+| 5 | 智能降噪 | DeepFilterNet（含模型） |
+| 10 | 人声独享 | DeepFilterNet 人声分离（含模型） |
+
+其余官方包（助眠音效、音乐厅/咖啡馆/图书馆环境音、黑胶/磁带模拟等）体积大且多为音频素材，
+未内置；如需可后续做「用户导入」。
+
+---
+
+## 4. 已验证（4KB / API 34 模拟器）
+
+```
+engineSupported=true               bundled=[2,4,5,7,10,12,15]
+AudioProcessor: configure → 44100/2ch/PCM16
+rms in=8484.8 out=6398.0           mean|in-out|=1999.9  → EFFECT APPLIED
+select(2)=true hasEffect=true      select(null)=true hasEffect=false
+持久化: shared_prefs/sound-effects.xml → selected-id=2
+真实播放(广播): /proc/<pid>/maps 含 libhisound.so, libijkffmpeg.so
+               hisound: "filter_graph.limiter"/"resampler2"/"output_loudness"/"sink" → Playing
+               audio_flinger: MIXER, Standby: no, 48000 Hz；无错误日志
+```
+
+---
+
+## 5. 为什么不用 `play_url_key`（原理）
+
+`af.b(密文)` = `dqiqRQFpQn(ctx, hexToBytes(CduekLxHQQ(ctx,"play_url_key")), Base64URL(密文))`。
+
+`CduekLxHQQ` 在**任何**调用方环境下对本项目都返回 `null`。已确认的性质：
+
+1. **纯内存计算**：`strace` 观测其调用窗口内无文件读取、无 PackageManager（binder）调用、无网络。
+2. **库内无键名表**：运行内存中既无 `play_url_key` 等字面量，也无其 MD5。
+3. **不来自持久化数据**：把官方 App 的整个 `/data/data` 复制到同包名构建，仍为 `null`。
+4. **不是初始化/进程/页大小/包名问题**：均已实测排除。
+
+⇒ 该密钥由「进程内身份属性 + 库内秘密」派生，其中身份属性含无法一致的项（签名/安装路径）。
+复现它等于复原厂商的密钥保护机制，不在本项目范围内。
+
+**代价**：新音效需发版（或后续做用户导入），不存在"在线自动更新效果包"这条路。
+
+---
+
+## 6. 已知限制与待办
+
+| 项 | 状态 |
+|---|---|
+| 16KB 页设备 | `libhisound`/`libijkffmpeg` 为 4KB 对齐，linker 直接拒绝加载。`EffectPackStore.engineSupported()` 已按 `sysconf(_SC_PAGESIZE)==4096` 判定并隐藏入口；16KB 实机分支未跑 |
+| 试听态（`100`） | 未实现，当前只有开/关 |
+| 用户导入大包 | 未实现 |
+| 尾帧 | `queueInput` 每次少约 2KB（未 drain 尾部），听感无影响 |
+| 内置包与权限 | 面板按服务端 `isAuthorized`/`isNeedVip` 置灰，并在列表加载后**主动清掉**服务端不再放行的选中项；服务端下发但未内置的包不展示 |
