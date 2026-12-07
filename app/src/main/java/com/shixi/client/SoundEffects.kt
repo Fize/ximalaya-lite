@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Shared handle between the player service (which owns the processor) and the UI (which selects an
@@ -19,9 +20,14 @@ object SoundEffects {
 
     /** Written from the audio thread; copied into [notApplied] by [syncNotApplied] on the UI thread. */
     private val fallback = AtomicBoolean(false)
+    private val fallbackReason = AtomicReference<String?>(null)
 
     /** True when the selected pack produced no audible change and the dry PCM was used instead. */
     var notApplied by mutableStateOf(false)
+        private set
+
+    /** init / no_output / no_change, mirrored from the audio thread for the panel message. */
+    var notAppliedReason by mutableStateOf<String?>(null)
         private set
 
     private const val PREFS = "sound-effects"
@@ -32,14 +38,22 @@ object SoundEffects {
 
     val currentId: Int? get() = selected
 
-    internal fun markFallback() { fallback.set(true) }
+    internal fun markFallback(reason: String) {
+        fallback.set(true)
+        fallbackReason.set(reason)
+    }
 
-    internal fun markApplied() { fallback.set(false) }
+    internal fun markApplied() {
+        fallback.set(false)
+        fallbackReason.set(null)
+    }
 
     /** Called from the player's 500 ms tick so Compose observes the audio thread's verdict. */
     fun syncNotApplied() {
         val value = fallback.get()
         if (notApplied != value) notApplied = value
+        val reason = fallbackReason.get()
+        if (notAppliedReason != reason) notAppliedReason = reason
     }
 
     fun attach(context: Context, engine: SoundEffectProcessor) {
@@ -65,7 +79,9 @@ object SoundEffects {
         }
         selected = id
         fallback.set(false)
+        fallbackReason.set(null)
         notApplied = false
+        notAppliedReason = null
         prefs(context).edit().putInt(KEY_ID, id ?: 0).apply()
         processor?.let { applyTo(it, id) }
         return true

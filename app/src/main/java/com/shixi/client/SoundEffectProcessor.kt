@@ -26,8 +26,13 @@ class SoundEffectProcessor : BaseAudioProcessor() {
     @Volatile private var packJson: String? = null
     @Volatile private var revision = 0
 
+    enum class Failure { INIT, NO_OUTPUT, NO_CHANGE }
+
     /** True when the last buffer had to fall back to the dry PCM (or the pack changed nothing). */
     @Volatile var lastFallback = false
+        private set
+
+    @Volatile var lastFailure: Failure? = null
         private set
     private var appliedBuffers = 0
     private var fallbackBuffers = 0
@@ -54,6 +59,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         fallbackBuffers = 0
         everProduced = false
         lastFallback = false
+        lastFailure = null
     }
 
     fun clearEffect() = setEffect(null, null)
@@ -66,6 +72,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
             inputAudioFormat.encoding != C.ENCODING_PCM_8BIT &&
             inputAudioFormat.encoding != C.ENCODING_PCM_FLOAT
         ) return AudioProcessor.AudioFormat.NOT_SET
+        android.util.Log.i("SoundEffect", "configure ${inputAudioFormat.sampleRate}Hz/${inputAudioFormat.channelCount}ch/enc${inputAudioFormat.encoding}")
         sampleRate = inputAudioFormat.sampleRate
         channels = inputAudioFormat.channelCount
         bytesPerFrame = inputAudioFormat.bytesPerFrame
@@ -91,7 +98,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
             out.put(passthrough, 0, size)
             out.flip()
             // An effect that is selected but whose engine failed to start is a fallback case.
-            if (workPath != null) markFallbackBuffer() else resetVerdict()
+            if (workPath != null) markFallbackBuffer(Failure.INIT) else resetVerdict()
             return
         }
         val size = inputBuffer.remaining()
@@ -126,26 +133,28 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         if (failed) {
             out.clear()
             out.put(passthrough, 0, size)
-            markFallbackBuffer()
+            markFallbackBuffer(Failure.NO_OUTPUT)
         } else if (hasSignal && produced == size && sameAsDry(out, passthrough, size)) {
-            markFallbackBuffer()
+            markFallbackBuffer(Failure.NO_CHANGE)
         } else if (hasSignal && produced > 0) {
             markAppliedBuffer()
         }
         out.flip()
     }
 
-    private fun markFallbackBuffer() {
+    private fun markFallbackBuffer(reason: Failure) {
         appliedBuffers = 0
+        lastFailure = reason
         if (++fallbackBuffers < FALLBACK_BUFFERS) return
         lastFallback = true
-        SoundEffects.markFallback()
+        SoundEffects.markFallback(reason.name.lowercase())
     }
 
     private fun markAppliedBuffer() {
         fallbackBuffers = 0
         if (++appliedBuffers < APPLIED_BUFFERS) return
         lastFallback = false
+        lastFailure = null
         SoundEffects.markApplied()
     }
 
@@ -197,6 +206,7 @@ class SoundEffectProcessor : BaseAudioProcessor() {
         fallbackBuffers = 0
         everProduced = false
         lastFallback = false
+        lastFailure = null
         SoundEffects.markApplied()
     }
 
