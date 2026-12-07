@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Shared handle between the player service (which owns the processor) and the UI (which selects an
@@ -16,6 +17,13 @@ object SoundEffects {
     /** Compose-observable so the player's entry point re-renders when the selection changes. */
     private var selected by mutableStateOf<Int?>(null)
 
+    /** Written from the audio thread; copied into [notApplied] by [syncNotApplied] on the UI thread. */
+    private val fallback = AtomicBoolean(false)
+
+    /** True when the selected pack produced no audible change and the dry PCM was used instead. */
+    var notApplied by mutableStateOf(false)
+        private set
+
     private const val PREFS = "sound-effects"
     private const val KEY_ID = "selected-id"
 
@@ -23,6 +31,16 @@ object SoundEffects {
     fun supported(): Boolean = EffectPackStore.engineSupported()
 
     val currentId: Int? get() = selected
+
+    internal fun markFallback() { fallback.set(true) }
+
+    internal fun markApplied() { fallback.set(false) }
+
+    /** Called from the player's 500 ms tick so Compose observes the audio thread's verdict. */
+    fun syncNotApplied() {
+        val value = fallback.get()
+        if (notApplied != value) notApplied = value
+    }
 
     fun attach(context: Context, engine: SoundEffectProcessor) {
         appContext = context.applicationContext
@@ -46,6 +64,8 @@ object SoundEffects {
             EffectPackStore.ensureUnpacked(context)
         }
         selected = id
+        fallback.set(false)
+        notApplied = false
         prefs(context).edit().putInt(KEY_ID, id ?: 0).apply()
         processor?.let { applyTo(it, id) }
         return true

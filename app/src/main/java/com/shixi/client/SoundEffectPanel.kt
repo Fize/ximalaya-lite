@@ -37,10 +37,19 @@ fun SoundEffectPanel(
     vip: Boolean,
     vipPending: Boolean,
     enabled: Boolean,
+    notApplied: Boolean = false,
     onSelect: (Int?) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         EffectRow("关闭", current == null, enabled, null) { onSelect(null) }
+        if (current != null && notApplied) {
+            Text(
+                "当前节目未检测到该音效的效果，已回退原始音频",
+                modifier = Modifier.padding(vertical = 6.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
         if (vipPending) {
             Text(
                 "正在确认会员状态…",
@@ -52,7 +61,11 @@ fun SoundEffectPanel(
         BUNDLED_EFFECTS.forEach { effect ->
             val usable = !effect.needVip || vip
             EffectRow(
-                label = if (usable) effect.name else "${effect.name}（会员）",
+                label = when {
+                    !usable -> "${effect.name}（会员）"
+                    effect.id == current && notApplied -> "${effect.name}（未生效）"
+                    else -> effect.name
+                },
                 selected = current == effect.id,
                 enabled = enabled && usable,
                 hint = if (usable) null else "开通会员后可用",
