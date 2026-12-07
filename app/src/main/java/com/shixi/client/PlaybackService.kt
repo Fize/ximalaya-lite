@@ -245,12 +245,11 @@ class PlaybackService : MediaSessionService() {
         resolver = PlaybackResolver(catalogue::tracks, content::resolve, owner = accounts::contentIdentity,
             liveAddress = { kind, id, extra ->
                 val url = when (kind) {
-                    "room" -> discoveryApi.liveStream(extra)
                     "radio" -> discoveryApi.radioHome().modules.asSequence()
                         .flatMap { it.stations.asSequence() }.firstOrNull { it.id == id }?.streamUrl.orEmpty()
                     else -> ""
                 }
-                if (url.isBlank()) throw java.io.IOException("直播流暂不可用")
+                if (url.isBlank()) throw java.io.IOException("电台流暂不可用")
                 url
             })
         // Keep media traffic separate from the account client. HTTPS cannot downgrade

@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.shixi.protocol.AlbumBrief
 import com.shixi.protocol.CategoryNode
-import com.shixi.protocol.LiveRoom
 import com.shixi.protocol.RadioStation
 
 private val discoverTabs = listOf("推荐", "分类", "广播", "榜单", "主播")
@@ -29,7 +28,6 @@ fun DiscoverScreen(
     onAlbum: (AlbumBrief) -> Unit,
     onCategory: (String) -> Unit,
     onAnchor: (Long) -> Unit,
-    onLiveRoom: (LiveRoom) -> Unit,
     onPlayRadio: (RadioStation) -> Unit,
     playingRadioId: Long? = null,
     version: Int = 0,
@@ -59,7 +57,7 @@ fun DiscoverScreen(
                 when (tab) {
                     0 -> DiscoverRecommend(repo, onAlbum, onCategory, version)
                     1 -> DiscoverCategory(repo) { node: CategoryNode -> onCategory(node.code) }
-                    2 -> DiscoverBroadcast(repo, onPlayRadio, onLiveRoom, playingRadioId)
+                    2 -> DiscoverBroadcast(repo, onPlayRadio, playingRadioId)
                     3 -> DiscoverRank(repo, onAlbum, onAnchor)
                     4 -> DiscoverAnchor(repo, onAnchor)
                 }

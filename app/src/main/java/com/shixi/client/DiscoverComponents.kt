@@ -40,7 +40,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.shixi.protocol.AlbumBrief
 import com.shixi.protocol.AnchorBrief
-import com.shixi.protocol.LiveRoom
 import com.shixi.protocol.RadioStation
 import java.util.Locale
 
@@ -191,40 +190,6 @@ fun AnchorRow(anchor: AnchorBrief, onClick: () -> Unit) {
         }
     }
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-}
-
-@Composable
-fun LiveBadge(modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
-    Surface(color = colors.inverseSurface, contentColor = colors.inverseOnSurface, shape = RoundedCornerShape(4.dp), modifier = modifier) {
-        Row(Modifier.padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Box(Modifier.size(4.dp).clip(CircleShape).background(colors.inversePrimary))
-            Text("LIVE", style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-@Composable
-fun LiveCard(room: LiveRoom, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(
-        modifier.clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClickLabel = "进入直播间 ${room.name}", onClick = onClick)
-            .padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Box {
-            CoverArtwork(room.cover, Modifier.fillMaxWidth().aspectRatio(1f))
-            LiveBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
-        }
-        Text(room.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-        val meta = buildList {
-            if (room.anchor.isNotBlank()) add(room.anchor)
-            if (room.online > 0) add("${formatCount(room.online.toLong())}人在听")
-        }.joinToString(" · ")
-        if (meta.isNotBlank()) {
-            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-    }
 }
 
 @Composable

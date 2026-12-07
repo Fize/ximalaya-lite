@@ -120,7 +120,6 @@ class MainActivity : ComponentActivity() {
                 val tracksByTab = rememberSaveable(saver = Saver<androidx.compose.runtime.snapshots.SnapshotStateMap<Int, List<Item>>, HashMap<Int, ArrayList<Item>>>(save = { HashMap(it.mapValues { entry -> ArrayList(entry.value) }) }, restore = { saved -> mutableStateMapOf<Int, List<Item>>().apply { putAll(saved) } })) { mutableStateMapOf<Int, List<Item>>() }
                 val categoryByTab = rememberSaveable(saver = Saver(save = { HashMap(it) }, restore = { saved -> mutableStateMapOf<Int, String>().apply { putAll(saved) } })) { mutableStateMapOf<Int, String>() }
                 val anchorByTab = rememberSaveable(saver = Saver(save = { HashMap(it) }, restore = { saved -> mutableStateMapOf<Int, Long>().apply { putAll(saved) } })) { mutableStateMapOf<Int, Long>() }
-                val liveByTab = rememberSaveable(saver = Saver(save = { HashMap(it) }, restore = { saved -> mutableStateMapOf<Int, Long>().apply { putAll(saved) } })) { mutableStateMapOf<Int, Long>() }
                 val preferenceStore = remember { ContentPreferenceStore.get(this@MainActivity) }
                 var personalized by remember { mutableStateOf(preferenceStore.personalized) }
                 var recommendVersion by remember { mutableIntStateOf(0) }
@@ -278,26 +277,24 @@ class MainActivity : ComponentActivity() {
                     } else if (popped == "album-$tab") { cancelRequest(); album = null; albumsByTab.remove(tab); tracksByTab.remove(tab) }
                     else if (popped == "discover-category-$tab") categoryByTab.remove(tab)
                     else if (popped == "discover-anchor-$tab") anchorByTab.remove(tab)
-                    else if (popped == "discover-live-$tab") liveByTab.remove(tab)
                 }
                 fun openSearch() { cancelPlaybackIntent(); if (stack.lastOrNull() != "search-$tab") stack.add("search-$tab") }
                 androidx.activity.compose.BackHandler(enabled = stack.size > 1) { navigateBack() }
                 fun albumItem(brief: com.shixi.protocol.AlbumBrief): Item = Item(brief.albumId, brief.title, cover = brief.cover)
                 fun openDiscoverCategory(code: String) { if (code.isBlank()) return; categoryByTab[tab] = code; if (stack.lastOrNull() != "discover-category-$tab") stack.add("discover-category-$tab") }
                 fun openDiscoverAnchor(uid: Long) { if (uid <= 0) return; anchorByTab[tab] = uid; if (stack.lastOrNull() != "discover-anchor-$tab") stack.add("discover-anchor-$tab") }
-                fun openDiscoverLive(roomId: Long) { if (roomId <= 0) return; liveByTab[tab] = roomId; if (stack.lastOrNull() != "discover-live-$tab") stack.add("discover-live-$tab") }
-                fun playLiveMedia(kind: String, id: Long, extra: Long, title: String, subtitle: String, cover: String) {
+                fun playLiveMedia(radioId: Long, bitrate: Long, title: String, subtitle: String, cover: String) {
                     val player = controller
                     if (player == null || !storageReady) { message = "正在准备播放器…"; return }
-                    if (id <= 0 || extra <= 0) { message = "暂时无法打开该直播，请重试"; return }
+                    if (radioId <= 0 || bitrate <= 0) { message = "暂时无法打开该电台，请重试"; return }
                     cancelPlaybackIntent()
-                    player.setMediaItem(PlaybackItems.live(kind, id, extra, title, subtitle, cover), 0L)
+                    player.setMediaItem(PlaybackItems.live("radio", radioId, bitrate, title, subtitle, cover), 0L)
                     player.prepare()
                     player.play()
                 }
                 fun playRadio(station: com.shixi.protocol.RadioStation) {
                     if (station.streamUrl.isBlank()) { message = "该电台暂不可播放"; return }
-                    playLiveMedia("radio", station.id, 64L, station.name, station.programName.ifBlank { "电台" }, station.cover)
+                    playLiveMedia(station.id, 64L, station.name, station.programName.ifBlank { "电台" }, station.cover)
                 }
                 fun openPlayer() {
                     sheet = null
@@ -655,20 +652,6 @@ class MainActivity : ComponentActivity() {
                             if (uid == null) EmptyBlock("主播不存在", actionLabel = "返回") { navigateBack() }
                             else DiscoverAnchorDetail(discovery, uid, ::navigateBack) { openAlbum(albumItem(it)) }
                         }
-                    } else if (key == "discover-live-$tab") {
-                        Box(Modifier.fillMaxSize().padding(padding)) {
-                            val roomId = liveByTab[tab]
-                            if (roomId == null) EmptyBlock("直播间不存在", actionLabel = "返回") { navigateBack() }
-                            else DiscoverLiveRoom(discovery, roomId, ::navigateBack,
-                                playing = playbackState == "正在直播" && controller?.playWhenReady == true &&
-                                    controller?.sessionExtras?.getString("liveKey").orEmpty().startsWith("live:room:$roomId:"),
-                                onToggle = { room ->
-                                    val thisRoomPlaying = playbackState == "正在直播" && controller?.playWhenReady == true &&
-                                        controller?.sessionExtras?.getString("liveKey").orEmpty() == "live:room:${room.roomId}:${room.liveId}"
-                                    if (thisRoomPlaying) controller?.pause()
-                                    else playLiveMedia("room", room.roomId, room.liveId, room.name, room.anchor, room.cover)
-                                })
-                        }
                     } else Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
                         AccessFeedback()
                         if (connectionFailed) FloatingNotice("播放器连接失败", "重试") { recreate() }
@@ -762,7 +745,6 @@ class MainActivity : ComponentActivity() {
                                     onAlbum = { openAlbum(albumItem(it)) },
                                     onCategory = ::openDiscoverCategory,
                                     onAnchor = ::openDiscoverAnchor,
-                                    onLiveRoom = { openDiscoverLive(it.roomId) },
                                     onPlayRadio = ::playRadio,
                                     playingRadioId = if (playbackState == "正在直播" && controller?.playWhenReady == true) {
                                         controller?.sessionExtras?.getString("liveKey").orEmpty()

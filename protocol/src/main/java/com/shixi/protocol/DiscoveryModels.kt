@@ -42,7 +42,6 @@ data class RecommendFeed(
 data class MobileRecommend(
     val albums: List<AlbumBrief> = emptyList(),
     val categorySections: List<RecommendSection> = emptyList(),
-    val liveRooms: List<LiveRoom> = emptyList(),
 )
 
 data class CategoryNode(val id: Int, val title: String, val code: String)
@@ -146,19 +145,5 @@ data class RadioHome(
     val categories: List<RadioFilter> = emptyList(),
     val locations: List<RadioFilter> = emptyList(),
 )
-
-data class LiveRoom(
-    val roomId: Long,
-    val liveId: Long,
-    val name: String,
-    val anchor: String = "",
-    val anchorUid: Long = 0L,
-    val cover: String = "",
-    val online: Int = 0,
-    val alive: Boolean = false,
-    val category: String = "",
-) {
-    val valid: Boolean get() = roomId > 0 && liveId > 0 && name.isNotBlank()
-}
 
 class DiscoveryException(message: String, cause: Throwable? = null) : java.io.IOException(message, cause)

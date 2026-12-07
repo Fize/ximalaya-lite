@@ -135,7 +135,9 @@ class DiscoveryUiVerification : Instrumentation() {
 
             click("广播")
             waitFor("radio modules") { nodes("头部调频").isNotEmpty() && nodes("测试电台").isNotEmpty() }
-            waitFor("live rooms") { nodes("测试直播间").isNotEmpty() }
+            // The recommendation fixture still carries a live module; live rooms must not render.
+            check(nodes("正在直播").isEmpty())
+            check(nodes("测试直播间").isEmpty())
 
             click("榜单")
             waitFor("rank list") { nodes("热播榜").isNotEmpty() && nodes("榜单专辑己").isNotEmpty() }

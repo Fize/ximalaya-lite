@@ -1,8 +1,6 @@
 package com.shixi.client
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -129,67 +127,5 @@ private fun AnchorHeader(profile: AnchorProfile) {
         }
         Spacer(Modifier.height(4.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    }
-}
-
-@Composable
-fun DiscoverLiveRoom(
-    repo: DiscoveryRepository,
-    roomId: Long,
-    onBack: () -> Unit,
-    playing: Boolean,
-    onToggle: (com.shixi.protocol.LiveRoom) -> Unit,
-) {
-    var room by remember(roomId) { mutableStateOf<com.shixi.protocol.LiveRoom?>(null) }
-    var loading by remember(roomId) { mutableStateOf(true) }
-    var error by remember(roomId) { mutableStateOf("") }
-    var retry by remember(roomId) { mutableIntStateOf(0) }
-
-    LaunchedEffect(roomId, retry) {
-        loading = true
-        error = ""
-        try {
-            room = repo.liveRoom(roomId)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failure: Exception) {
-            error = discoveryMessage(failure)
-        } finally {
-            loading = false
-        }
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            SymbolButton(AppIcon.Back, "返回", onClick = onBack)
-            Text("直播间", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-        }
-        val current = room
-        when {
-            loading && current == null -> SkeletonRows(4)
-            current == null -> EmptyBlock("直播间加载失败", error.ifBlank { "请检查网络后重试" }, actionLabel = "重试") { retry++ }
-            else -> Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                Box {
-                    CoverArtwork(current.cover, Modifier.fillMaxWidth().aspectRatio(1f))
-                    LiveBadge(Modifier.align(Alignment.TopStart).padding(8.dp))
-                }
-                Spacer(Modifier.height(16.dp))
-                Text(current.name, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Spacer(Modifier.height(6.dp))
-                val meta = buildList {
-                    if (current.anchor.isNotBlank()) add(current.anchor)
-                    if (current.online > 0) add("${formatCount(current.online.toLong())}人在听")
-                    add(if (current.alive) "正在直播" else "已结束")
-                }.joinToString(" · ")
-                Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(20.dp))
-                CompactAction(if (playing) "暂停" else "播放直播", enabled = current.alive) { onToggle(current) }
-                if (error.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
-                    DiscoverErrorBanner(error) { retry++ }
-                }
-                Spacer(Modifier.height(24.dp))
-            }
-        }
     }
 }
