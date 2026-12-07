@@ -132,7 +132,6 @@ object DiscoveryParsers {
         val modules = json.optJSONArray("list").objects()
         val albums = mutableListOf<AlbumBrief>()
         val sections = mutableListOf<RecommendSection>()
-        val rooms = mutableListOf<LiveRoom>()
         modules.forEach { module ->
             when (module.optString("moduleType")) {
                 "guessYouLike" -> albums += module.optJSONArray("list").objects().mapNotNull(::mobileAlbum)
@@ -145,30 +144,11 @@ object DiscoveryParsers {
                         albums = rows,
                     )
                 }
-                "live" -> rooms += module.optJSONArray("list").objects().mapNotNull(::feedRoom)
                 // "ad" is never parsed. "playlist" has no verified detail endpoint.
+                // "live" is deliberately ignored: the app no longer ships live rooms.
             }
         }
-        return MobileRecommend(albums = albums.distinctBy { it.albumId }, categorySections = sections, liveRooms = rooms)
-    }
-
-    private fun feedRoom(row: JSONObject): LiveRoom? {
-        val roomId = row.optLong("roomId")
-        val liveId = row.optLong("id")
-        val name = row.text("name")
-        if (roomId <= 0 || liveId <= 0 || name.isBlank()) return null
-        // status=9 observed for both live rooms returned by the live module.
-        return LiveRoom(
-            roomId = roomId,
-            liveId = liveId,
-            name = name,
-            anchor = row.text("nickname"),
-            anchorUid = row.optLong("uid"),
-            cover = cover(row.text("coverMiddle")),
-            online = row.optInt("playCount"),
-            alive = row.optInt("status", -1) == 9,
-            category = row.text("categoryName"),
-        )
+        return MobileRecommend(albums = albums.distinctBy { it.albumId }, categorySections = sections)
     }
 
     /** Flat pinyin navigation list (29 categories) merged with the 5 web groups. */
@@ -383,38 +363,6 @@ object DiscoveryParsers {
             playCount = row.optLong("playCount").takeIf { it > 0 },
             streamUrl = if (stream.isBlank()) "" else cover(stream),
         )
-    }
-
-    fun liveRoom(json: JSONObject): LiveRoom? {
-        val data = json.optJSONObject("data") ?: return null
-        val record = data.optJSONObject("recordInfo") ?: return null
-        val roomId = record.optLong("roomId")
-        val liveId = record.optLong("id")
-        val name = record.text("name")
-        if (roomId <= 0 || liveId <= 0 || name.isBlank()) return null
-        val user = data.optJSONObject("userInfo")
-        return LiveRoom(
-            roomId = roomId,
-            liveId = liveId,
-            name = name,
-            anchor = user?.text("nickname").orEmpty(),
-            anchorUid = user?.optLong("uid") ?: 0,
-            cover = cover(record.text("coverMiddle")),
-            online = record.optInt("onlineCount"),
-            alive = record.optBoolean("alive"),
-            category = "",
-        )
-    }
-
-    /** Stream address for a live room; `liveId` comes from the room detail. */
-    fun liveStream(json: JSONObject): String {
-        val data = json.optJSONObject("data") ?: return ""
-        val ordered = listOf("tsUrls", "tsUrls2", "aacUrls", "flvUrls2", "flvUrls")
-        for (key in ordered) {
-            val value = data.optJSONArray(key)?.optString(0).orEmpty()
-            if (value.isNotBlank()) return cover(value)
-        }
-        return ""
     }
 
     fun albumDetail(json: JSONObject): AlbumDetail? {

@@ -77,13 +77,11 @@ class DiscoveryParsersTest {
     }
 
     @Test
-    fun mobileRecommendationDropsAdsAndPlaylistsButKeepsLiveRooms() {
+    fun mobileRecommendationDropsAdsPlaylistsAndLiveRooms() {
         val feed = DiscoveryParsers.mobileRecommend(json("mobile_recommend.json"))
         assertEquals(6, feed.albums.size)
         assertEquals(2, feed.categorySections.size)
-        assertEquals(3, feed.liveRooms.size)
-        assertTrue(feed.liveRooms.all { it.roomId > 0 && it.liveId > 0 && it.name.isNotBlank() })
-        // No parser path can surface an ad or a playlist item.
+        // No parser path can surface an ad, a playlist item or a live room.
         assertFalse(feed.categorySections.any { it.title == "广告" })
     }
 
@@ -213,20 +211,6 @@ class DiscoveryParsersTest {
                 assertTrue(station.streamUrl.endsWith(".m3u8"))
             }
         }
-    }
-
-    @Test
-    fun liveRoomAndStreamParse() {
-        val room = DiscoveryParsers.liveRoom(json("live_room.json"))
-        assertNotNull(room)
-        assertEquals(382985L, room!!.roomId)
-        assertEquals(35021290L, room.liveId)
-        assertTrue(room.name.isNotBlank())
-        assertEquals("姣姣兮", room.anchor)
-
-        val stream = DiscoveryParsers.liveStream(json("live_stream.json"))
-        assertTrue(stream.startsWith("https://"))
-        assertTrue(stream.endsWith(".m3u8"))
     }
 
     // ---- album detail ----

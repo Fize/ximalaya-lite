@@ -9,7 +9,6 @@ import com.shixi.protocol.AnchorProfile
 import com.shixi.protocol.CategoryGroup
 import com.shixi.protocol.CategoryPage
 import com.shixi.protocol.DiscoveryApi
-import com.shixi.protocol.LiveRoom
 import com.shixi.protocol.RadioHome
 import com.shixi.protocol.RankCategory
 import com.shixi.protocol.RankGroup
@@ -45,8 +44,6 @@ class DiscoveryRepository internal constructor(
         private const val ANCHOR_TTL = 60 * 60_000L
         private const val RADIO_TTL = 5 * 60_000L
         private const val ALBUM_TTL = 60 * 60_000L
-        private const val LIVE_ROOM_TTL = 30_000L
-        private const val LIVE_STREAM_TTL = 60_000L
 
         @Volatile private var instance: DiscoveryRepository? = null
 
@@ -186,19 +183,10 @@ class DiscoveryRepository internal constructor(
     suspend fun anchorAlbums(uid: Long, refresh: Boolean = false): AnchorAlbums =
         cached("anchor-albums:$uid", ANCHOR_TTL, refresh) { api.anchorAlbums(uid) }
 
-    // ---- radio / live ----
+    // ---- radio ----
 
     suspend fun radioHome(refresh: Boolean = false): RadioHome =
         cached("radio-home", RADIO_TTL, refresh) { api.radioHome() }
-
-    suspend fun liveRoom(roomId: Long, refresh: Boolean = false): LiveRoom? =
-        cached("live-room:$roomId", LIVE_ROOM_TTL, refresh) { api.liveRoom(roomId) }
-
-    suspend fun liveRooms(refresh: Boolean = false): List<LiveRoom> =
-        cached("live-rooms", 60_000L, refresh) { api.mobileRecommend().liveRooms }
-
-    suspend fun liveStream(liveId: Long, refresh: Boolean = false): String =
-        cached("live-stream:$liveId", LIVE_STREAM_TTL, refresh) { api.liveStream(liveId) }
 
     // ---- album ----
 

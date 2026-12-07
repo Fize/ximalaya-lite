@@ -27,7 +27,7 @@ object PlaybackItems {
         .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(track.title).setDisplayTitle(track.title)
             .setSubtitle("Ximalaya Lite").setArtist("").setAlbumArtist("").setArtworkUri(track.cover.takeIf { it.startsWith("https://") }?.let { android.net.Uri.parse(it) }).build()).build()
 
-    /** Live rooms and radio stations share the HLS pipeline but never the album queue. */
+    /** Radio stations play as an HLS stream and never share the album queue. */
     fun live(kind: String, id: Long, extra: Long, title: String, subtitle: String, cover: String): MediaItem =
         MediaItem.Builder()
             .setMediaId("live:$kind:$id:$extra")

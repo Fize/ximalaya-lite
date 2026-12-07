@@ -109,13 +109,6 @@ class DiscoveryApi(
 
     fun radioHome(): RadioHome = DiscoveryParsers.radioHome(getJson("$LIVE/radio-first-page-app/homePage", UA_MOBILE))
 
-    fun liveRoom(roomId: Long): LiveRoom? =
-        DiscoveryParsers.liveRoom(getJson("$LIVE/lamia/v12/live/room?roomId=$roomId", UA_MOBILE))
-
-    /** `liveId` is recordInfo.id from [liveRoom], never roomId. */
-    fun liveStream(liveId: Long): String =
-        DiscoveryParsers.liveStream(getJson("$LIVE/lamia-authorize-web/play?liveId=$liveId", UA_MOBILE))
-
     fun albumDetail(albumId: Long): AlbumDetail? =
         DiscoveryParsers.albumDetail(getJson("$WEB/album?albumId=$albumId", UA_WEB))
 
