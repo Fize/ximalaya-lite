@@ -17,9 +17,11 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 @Composable
-internal fun PlayerAction(icon: AppIcon, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, count: Long? = null, onClick: () -> Unit) {
+internal fun PlayerAction(icon: AppIcon, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, count: Long? = null,
+    description: String? = null, onClick: () -> Unit) {
     val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Column(modifier.semantics { if (count != null) stateDescription = "${count}条评论" }.heightIn(min = 60.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
+    // The action row splits the width evenly, so `label` must stay short; a longer explanation goes in `description`.
+    Column(modifier.semantics { if (count != null) stateDescription = "${count}条评论"; if (description != null) contentDescription = description }.heightIn(min = 60.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         Box {
             CompositionLocalProvider(LocalContentColor provides if (enabled) color else color.copy(alpha = 0.38f)) { AppSymbol(icon) }

@@ -79,11 +79,13 @@ internal class SocialActionsApi(context: Context, private val accounts: AccountM
                 Log.w("SocialApi", "likeStatus shape body=${text.take(240)}")
                 throw IOException("点赞状态暂不可用")
             }
+            // Mirrors the official client: a successful reply that omits the row or the isLike field
+            // means "not liked" (optBoolean("isLike", false)); only a failed reply is an unknown state.
             for (index in 0 until list.length()) {
                 val row = list.optJSONObject(index) ?: continue
-                if (row.optLong("trackId") == trackId && row.has("isLike")) return row.getBoolean("isLike")
+                if (row.optLong("trackId") == trackId) return row.optBoolean("isLike", false)
             }
-            throw IOException("点赞状态暂不可用")
+            return false
         }
     }
     fun comment(lease: AccountLease, trackId: Long, text: String) {
