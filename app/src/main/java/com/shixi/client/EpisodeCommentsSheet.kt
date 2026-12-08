@@ -72,7 +72,7 @@ internal fun EpisodeCommentsSheet(track: Item, signedIn: Boolean, api: AccountCo
                         Text(comment.author, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                         if (comment.createdAt > 0) Text(remember(comment.createdAt) { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(Date(comment.createdAt)) }, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(6.dp))
-                        Text(remember(comment.content) { expandCommentEmoji(comment.content) }, style = MaterialTheme.typography.bodyMedium)
+                        CommentBody(comment.content)
                     }
                 }
             }

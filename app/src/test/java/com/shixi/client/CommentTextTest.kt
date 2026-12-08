@@ -4,20 +4,29 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CommentTextTest {
-    @Test fun expandsKnownTokens() {
-        assertEquals("你好😄", expandCommentEmoji("你好[哈哈]"))
-        assertEquals("#录音# 🦄😓", expandCommentEmoji("#录音# [神马][汗]"))
+    @Test fun splitsKnownTokens() {
+        assertEquals(
+            listOf(CommentSegment.Text("你好"), CommentSegment.Emoji("[哈哈]", "d_haha.webp"), CommentSegment.Text("！")),
+            commentSegments("你好[哈哈]！"),
+        )
     }
 
-    @Test fun expandsAdjacentTokens() {
-        assertEquals("👍❤️", expandCommentEmoji("[赞][心]"))
+    @Test fun splitsAdjacentTokens() {
+        assertEquals(
+            listOf(CommentSegment.Emoji("[神马]", "f_shenma.webp"), CommentSegment.Emoji("[汗]", "d_han.webp")),
+            commentSegments("[神马][汗]"),
+        )
     }
 
     @Test fun keepsUnknownTokens() {
-        assertEquals("你好[不存在]", expandCommentEmoji("你好[不存在]"))
+        assertEquals(listOf(CommentSegment.Text("你好[不存在]")), commentSegments("你好[不存在]"))
     }
 
     @Test fun leavesPlainTextAlone() {
-        assertEquals("普通评论 [不完整", expandCommentEmoji("普通评论 [不完整"))
+        assertEquals(listOf(CommentSegment.Text("普通评论 [不完整")), commentSegments("普通评论 [不完整"))
+    }
+
+    @Test fun tableHasTheOfficialSize() {
+        assertEquals(113, COMMENT_EMOJI_FILES.size)
     }
 }
