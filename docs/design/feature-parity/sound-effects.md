@@ -122,6 +122,10 @@ Headers: user-agent: ting_9.4.74.3(Android) | Accept: */* | Cookie2: $version=1 
 - 连续 8 个回退 buffer 才置位 `SoundEffects.notApplied`，连续 8 个有效 buffer 才清除，避免瞬态抖动。
 - AudioSink 强制 `setEnableFloatOutput(false)`：hiSound 只接受整数 PCM；float 会把 32-bit 样本
   误标成 `f16`，导致所有效果包初始化失败并一起回退。
+- **release 构建必须保留 JNI 绑定**：`proguard-rules.pro` 需要
+  `-keep class com.ximalaya.audalgs.hisound.** { *; }`。libhisound 的 `JNI_OnLoad` 按精确名字查找
+  `Pipeline` 的 native 方法与 `mNativePipeline` 字段；被 R8 改名/裁剪后返回 `JNI_ERR`，所有包
+  初始化失败。debug 不复现，必须用 release 包验证音效。
 - UI：播放器按钮显示「音效·未生效」，面板顶部按原因提示：
   「音效引擎初始化失败，已回退原始音频」/「该音效没有输出，已回退原始音频」/
   「该音效对当前节目没有产生变化，保留原始音频」；选中项追加「（未生效）」。
