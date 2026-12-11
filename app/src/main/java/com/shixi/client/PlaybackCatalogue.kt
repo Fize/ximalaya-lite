@@ -38,5 +38,14 @@ internal class PlaybackCatalogue(
     companion object {
         /** The episode list of an album barely changes while it plays; one lookup per episode is waste. */
         private const val TTL_MS = 10 * 60_000L
+        @Volatile private var shared: PlaybackCatalogue? = null
+
+        /**
+         * One public catalogue per process (the player service runs in the app process), so the
+         * UI's explicit-play preflight joins the player's restore prefetch instead of repeating it.
+         */
+        fun shared(context: android.content.Context): PlaybackCatalogue = shared ?: synchronized(this) {
+            shared ?: PlaybackCatalogue(AccountContentApi(context.applicationContext)::tracks).also { shared = it }
+        }
     }
 }

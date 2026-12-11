@@ -22,8 +22,10 @@ object PlaybackItems {
         ?: player.sessionExtras.takeIf { it.getString("durationMediaId") == player.currentMediaItem?.mediaId }
             ?.getLong("durationMs")?.coerceAtLeast(0) ?: 0
 
+    fun uri(track: Item): String = "shixi://track/${track.id}/${track.albumId}/${track.page}"
+
     fun mediaItem(track: Item): MediaItem = MediaItem.Builder().setMediaId("${track.id}:${track.albumId}:${track.page}")
-        .setUri("shixi://track/${track.id}/${track.albumId}/${track.page}")
+        .setUri(uri(track))
         .setMediaMetadata(androidx.media3.common.MediaMetadata.Builder().setTitle(track.title).setDisplayTitle(track.title)
             .setSubtitle("Ximalaya Lite").setArtist("").setAlbumArtist("").setArtworkUri(track.cover.takeIf { it.startsWith("https://") }?.let { android.net.Uri.parse(it) }).build()).build()
 
@@ -57,12 +59,25 @@ object PlaybackItems {
         return Item(id, media.mediaMetadata.title?.toString().orEmpty(), false, album,
             media.mediaMetadata.artworkUri?.toString().orEmpty(), page)
     }
+    /** Floating notice text. Automatic recovery is reported as progress, not as a failure. */
+    fun notice(player: MediaController): String {
+        if (!player.playWhenReady && player.sessionExtras.getString("playbackIssue").isNullOrBlank()) return ""
+        return when (player.sessionExtras.getString("playbackRecovery")) {
+            "waiting" -> "网络不可用，恢复后将自动继续播放"
+            "retrying" -> "网络不稳定，正在重新连接…"
+            else -> if (player.playerError != null || player.sessionExtras.getString("playbackIssue").orEmpty().isNotBlank()) "暂时无法播放，请重试" else ""
+        }
+    }
     fun status(player: MediaController): String {
         if (!player.sessionExtras.getBoolean("storageReady", false)) return "正在准备"
         if (player.sessionExtras.getBoolean("liveMode", false)) {
             if (player.playerError != null) return "直播连接失败，请重试"
             if (!player.playWhenReady) return "已暂停"
             return if (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_IDLE) "正在连接直播" else "正在直播"
+        }
+        when (player.sessionExtras.getString("playbackRecovery")) {
+            "waiting" -> return "等待网络恢复"
+            "retrying" -> return "正在重新连接"
         }
         val issue = player.sessionExtras.getString("playbackIssue").orEmpty()
         if (issue.isNotBlank()) return "暂时无法播放，请重试"

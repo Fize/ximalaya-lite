@@ -22,7 +22,18 @@ class PlaybackRecovery(private val player: Player, private val resolver: Playbac
     private var windowEnd = 0L
     var attempts = 0; private set
     var issue = ""; private set
-    private fun status(value: String) { issue = value; changed() }
+    /** True while the network is missing or the retry window is paused; a network change resumes it. */
+    private var waitingForNetwork = false
+    /**
+     * "" when no automatic recovery is pending, "retrying" while backoff attempts run, "waiting"
+     * while it waits for connectivity. Either way playback heals without the user acting.
+     */
+    val state: String get() = when {
+        pending == null -> ""
+        waitingForNetwork -> "waiting"
+        else -> "retrying"
+    }
+    private fun status(value: String, waiting: Boolean = false) { issue = value; waitingForNetwork = waiting; changed() }
     private fun now() = SystemClock.elapsedRealtime()
     fun cancel(clearIssue: Boolean = true, resetBudget: Boolean = true) {
         generation++; pending = null; scheduled?.let(handler::removeCallbacks); scheduled = null
@@ -59,7 +70,7 @@ class PlaybackRecovery(private val player: Player, private val resolver: Playbac
             attempts = 0
         } else if (now() > windowEnd) {
             // Keep the ticket: [networkAvailable] re-opens the window on the next connectivity change.
-            status("自动重连已暂停，网络恢复后会自动重试"); return
+            status("自动重连已暂停，网络恢复后会自动重试", waiting = true); return
         }
         tryPending()
     }
@@ -68,12 +79,12 @@ class PlaybackRecovery(private val player: Player, private val resolver: Playbac
         if (ticket.generation != generation || player.currentMediaItem?.mediaId != ticket.mediaId || !player.playWhenReady) {
             cancel(); return
         }
-        if (!online()) { status("网络不可用，等待恢复后重连"); return }
+        if (!online()) { status("网络不可用，等待恢复后重连", waiting = true); return }
         if (player.playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
             status("等待音频焦点恢复"); return
         }
         if (scheduled != null) return
-        if (now() > windowEnd) { status("自动重连已暂停，网络恢复后会自动重试"); return }
+        if (now() > windowEnd) { status("自动重连已暂停，网络恢复后会自动重试", waiting = true); return }
         status("正在重新连接（第 ${attempts + 1} 次）")
         scheduled = Runnable {
             scheduled = null

@@ -52,7 +52,8 @@ fun userContentMessage(failure: Exception): String = when (failure) {
             else -> "暂时无法确认本集权限，请重试"
         }
     }
-    is java.net.SocketTimeoutException -> "连接超时，请重试"
+    // Covers socket/read timeouts and whole-call deadlines (OkHttp call timeouts, hedged budgets).
+    is java.io.InterruptedIOException -> "连接超时，请重试"
     is ContentServiceException -> "内容服务暂时不可用，请稍后重试"
     is java.io.IOException -> "连接失败，请检查网络后重试"
     else -> "加载失败，请重试"
