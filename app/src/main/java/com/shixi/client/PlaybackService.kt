@@ -70,6 +70,20 @@ class PlaybackService : MediaSessionService() {
     private var manualSeekAt = 0L
     private var preloadedMediaId = ""
     private var preloadedAt = 0L
+    private lateinit var mediaHttp: OkHttpClient
+    /** Real time (incl. deep sleep) when playback was last paused; 0 while playing. */
+    private var pausedAt = 0L
+    /**
+     * After a long pause the pooled CDN connections are likely dropped by NAT/servers while OkHttp
+     * (monotonic clock, frozen in deep sleep) still considers them fresh. Start the resume clean.
+     */
+    private fun dropStaleMediaConnections() {
+        val paused = pausedAt
+        if (paused != 0L && SystemClock.elapsedRealtime() - paused > STALE_MEDIA_IDLE_MS) {
+            mediaHttp.connectionPool.evictAll()
+            StartupTiming.mark("media_pool_evicted_idle")
+        }
+    }
     private lateinit var resolver: PlaybackResolver
     private fun knownDuration(): Long {
         if (engine.duration > 0) return engine.duration
@@ -115,6 +129,7 @@ class PlaybackService : MediaSessionService() {
         private const val PRELOAD_WINDOW_MS = 30_000L
         /** Streams can outlast their declared duration; keep the warmed address fresh. */
         private const val PRELOAD_REFRESH_MS = 60_000L
+        private const val STALE_MEDIA_IDLE_MS = 60_000L
     }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) { handler.post { if (!destroyed) { recovery.networkAvailable(); cloudSync.resume() } } }
@@ -122,8 +137,7 @@ class PlaybackService : MediaSessionService() {
             if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) handler.post { if (!destroyed) { recovery.networkAvailable(); cloudSync.resume() } }
         }
     }
-    private fun online(): Boolean = connectivity.activeNetwork?.let { network -> connectivity.getNetworkCapabilities(network)
-        ?.let { it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) && it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) } } == true
+    private fun online(): Boolean = NetworkState.online(connectivity)
     private fun alarm(): PendingIntent = PendingIntent.getBroadcast(this, 0, Intent(this, SleepReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun setSleep(minutes: Int) {
         val manager = getSystemService(AlarmManager::class.java)
@@ -173,6 +187,7 @@ class PlaybackService : MediaSessionService() {
             putString("storageIssue", if (::store.isInitialized) store.state.value.issue else "")
             putLong("savedRevision", if (::store.isInitialized) store.state.value.savedRevision else 0)
             putString("playbackIssue", recovery.issue); putInt("retryAttempts", recovery.attempts)
+            putString("playbackRecovery", recovery.state)
             putLong("snapshotRevision", snapshotRevision); putLong("snapshotPositionMs", last?.positionMs ?: 0)
             putInt("snapshotQueueCount", last?.queue?.size ?: 0)
         })
@@ -240,7 +255,7 @@ class PlaybackService : MediaSessionService() {
         connectivity = getSystemService(ConnectivityManager::class.java)
         val accounts = AccountManager.get(this)
         val content = AccountContentApi(this)
-        catalogue = PlaybackCatalogue(content::tracks)
+        catalogue = PlaybackCatalogue.shared(this)
         val discoveryApi = com.shixi.protocol.DiscoveryApi()
         resolver = PlaybackResolver(catalogue::tracks, content::resolve, owner = accounts::contentIdentity,
             liveAddress = { kind, id, extra ->
@@ -254,7 +269,7 @@ class PlaybackService : MediaSessionService() {
             })
         // Keep media traffic separate from the account client. HTTPS cannot downgrade
         // on redirects; OkHttp reuses healthy connections and races available routes.
-        val mediaHttp = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS)
+        mediaHttp = OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(12, TimeUnit.SECONDS).followSslRedirects(false)
             .eventListenerFactory { call ->
                 val id = System.identityHashCode(call)
@@ -297,6 +312,7 @@ class PlaybackService : MediaSessionService() {
                 albumQueue.cancelIntent()
                 if (playWhenReady) {
                     StartupTiming.begin()
+                    dropStaleMediaConnections()
                     accountLease = AccountManager.get(this@PlaybackService).lease()
                     accountTrack = engine.currentMediaItem?.let(PlaybackItems::item)?.id ?: 0
                     albumQueue.ensure()
@@ -418,6 +434,7 @@ class PlaybackService : MediaSessionService() {
         engine.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) { recovery.onError(error); snapshot() }
             override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) {
+                pausedAt = if (ready) 0L else SystemClock.elapsedRealtime()
                 if (!ready) { recovery.cancel(clearIssue = false); albumQueue.cancelIntent() }
                 snapshot()
             }

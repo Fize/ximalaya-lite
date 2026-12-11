@@ -19,6 +19,7 @@ internal object HedgedPlaybackRequest {
         var completed = 0
         var abandoned = false
         val calls = mutableListOf<Call>()
+        var hedgePool: okhttp3.ConnectionPool? = null
         val callback = object : Callback {
             override fun onFailure(call: Call, e: IOException) = synchronized(gate) {
                 lastFailure = e
@@ -48,7 +49,8 @@ internal object HedgedPlaybackRequest {
                 if (winner == null && System.nanoTime() < deadline) {
                     StartupTiming.mark("metadata_retry_race")
                     // Do not reuse the stalled pooled connection for the second attempt.
-                    start(client.newBuilder().connectionPool(okhttp3.ConnectionPool()).build())
+                    val pool = okhttp3.ConnectionPool().also { hedgePool = it }
+                    start(client.newBuilder().connectionPool(pool).build())
                 }
                 while (winner == null && completed < calls.size && System.nanoTime() < deadline) {
                     val left = deadline - System.nanoTime()
@@ -60,9 +62,17 @@ internal object HedgedPlaybackRequest {
             Thread.currentThread().interrupt()
             throw InterruptedIOException("播放请求已中断").apply { initCause(e) }
         } finally {
-            synchronized(gate) {
+            val hedgeWon = synchronized(gate) {
                 abandoned = true
                 calls.forEach { call -> if (call !== winningCall) call.cancel() }
+                hedgePool != null && winningCall != null && winningCall !== calls.first()
+            }
+            hedgePool?.let { pool ->
+                // A stalled first attempt means its pooled connection is suspect; a cancelled HTTP/2
+                // stream would otherwise leave that connection idle in the pool for the next request.
+                if (hedgeWon) client.connectionPool.evictAll()
+                // The one-off pool is never reused; free its socket unless it carries the winner.
+                if (!hedgeWon) pool.evictAll()
             }
         }
     }

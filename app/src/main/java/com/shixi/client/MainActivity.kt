@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
                 val keyboard = LocalSoftwareKeyboardController.current
                 val api = remember { ContentApi() }
                 val content = remember { AccountContentApi(this@MainActivity) }
+                val catalogue = remember { PlaybackCatalogue.shared(this@MainActivity) }
                 val membershipApi = remember { MembershipApi(this@MainActivity) }
                 val discovery = remember { DiscoveryRepository.get(this@MainActivity) }
                 var query by rememberSaveable { mutableStateOf("") }
@@ -218,7 +219,7 @@ class MainActivity : ComponentActivity() {
                         for (index in 0 until player.mediaItemCount) PlaybackItems.item(player.getMediaItemAt(index))?.let { queue.add(it) }
                         currentTrack = player.currentMediaItem?.let { PlaybackItems.item(it) }
                         liveItem = player.currentMediaItem?.takeIf { PlaybackItems.isLive(it) }
-                        playbackIssue = if (player.playerError != null && player.playWhenReady || player.sessionExtras.getString("playbackIssue").orEmpty().isNotBlank()) "暂时无法播放，请重试" else ""
+                        playbackIssue = PlaybackItems.notice(player)
                         playbackState = PlaybackItems.status(player)
                         playbackSpeed = player.playbackParameters.speed
                         position = player.currentPosition.coerceAtLeast(0).toFloat()
@@ -235,7 +236,7 @@ class MainActivity : ComponentActivity() {
                     } catch (_: Exception) { playbackState = "播放器连接失败"; connectionFailed = true } } }, androidx.core.content.ContextCompat.getMainExecutor(this@MainActivity))
                     onDispose { controller?.removeListener(listener) }
                 }
-                LaunchedEffect(controller) { while (true) { controller?.let { storageReady = it.sessionExtras.getBoolean("storageReady", false); position = it.currentPosition.coerceAtLeast(0).toFloat(); duration = PlaybackItems.duration(it).toFloat(); playbackState = PlaybackItems.status(it) }; val prefs = getSharedPreferences("sleep", MODE_PRIVATE); val deadline = if (prefs.getInt("boot", -2) == Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)) prefs.getLong("deadline", 0) else 0; sleepLabel = if (deadline == 0L) "关闭" else if (deadline > SystemClock.elapsedRealtime()) "约${(deadline - SystemClock.elapsedRealtime() + 59999) / 60000}分钟" else "即将停止"; SoundEffects.syncNotApplied(); delay(500) } }
+                LaunchedEffect(controller) { while (true) { controller?.let { storageReady = it.sessionExtras.getBoolean("storageReady", false); playbackIssue = PlaybackItems.notice(it); position = it.currentPosition.coerceAtLeast(0).toFloat(); duration = PlaybackItems.duration(it).toFloat(); playbackState = PlaybackItems.status(it) }; val prefs = getSharedPreferences("sleep", MODE_PRIVATE); val deadline = if (prefs.getInt("boot", -2) == Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)) prefs.getLong("deadline", 0) else 0; sleepLabel = if (deadline == 0L) "关闭" else if (deadline > SystemClock.elapsedRealtime()) "约${(deadline - SystemClock.elapsedRealtime() + 59999) / 60000}分钟" else "即将停止"; SoundEffects.syncNotApplied(); delay(500) } }
                 fun seekPlayback(target: Long) {
                     val player = controller ?: return
                     val track = currentTrack ?: return
@@ -356,7 +357,15 @@ class MainActivity : ComponentActivity() {
                             if (ticket != playbackIntentGeneration || tab != destinationTab || (stack.toList() != destination && stack.toList() != destination + "player-$destinationTab")) return@launch
                             if (ready != true) throw java.io.IOException("播放器暂未就绪")
                             val identity = accountManager.contentIdentity()
-                            val checked = withContext(Dispatchers.IO) { val fresh = if (entry.access == com.shixi.protocol.ListeningAccess.UNKNOWN) content.tracks(entry.albumId, entry.page).firstOrNull { it.id == entry.id } ?: content.locateTrack(entry.albumId, entry.id) else entry; content.resolve(fresh); fresh }
+                            // Transport faults (just-foregrounded network, stale sockets) retry inside one budget;
+                            // denials stay final. The list comes from the player's shared catalogue (often already
+                            // prefetched on restore) and the fresh grant's address is handed to the player so it
+                            // does not repeat the same exchanges.
+                            val checked = PlaybackPreflight.run(this@MainActivity) { withContext(Dispatchers.IO) {
+                                val fresh = if (entry.access == com.shixi.protocol.ListeningAccess.UNKNOWN) catalogue.tracks(entry.albumId, entry.page).firstOrNull { it.id == entry.id } ?: content.locateTrack(entry.albumId, entry.id) else entry
+                                PlaybackHandoff.offer(PlaybackItems.uri(fresh), content.resolve(fresh), identity)
+                                fresh
+                            } }
                             if (ticket != playbackIntentGeneration || tab != destinationTab || (stack.toList() != destination && stack.toList() != destination + "player-$destinationTab")) return@launch
                             if (accountManager.contentIdentity() != identity) throw com.shixi.protocol.ContentAccessException(com.shixi.protocol.ListeningAccess.UNKNOWN, "账号会话已改变，请重新选择节目", sessionChanged = true)
                             val verified = checked.copy(access = if (checked.free) com.shixi.protocol.ListeningAccess.FREE else com.shixi.protocol.ListeningAccess.AUTHORIZED)
@@ -408,7 +417,7 @@ class MainActivity : ComponentActivity() {
                     val destination = stack.toList(); val destinationTab = tab
                     scope.launch {
                         try {
-                            val track = withContext(Dispatchers.IO) { content.locateTrack(row.albumId, row.id) }
+                            val track = PlaybackPreflight.run(this@MainActivity) { withContext(Dispatchers.IO) { content.locateTrack(row.albumId, row.id) } }
                             if (intent == playbackIntentGeneration && accountManager.current(lease) && tab == destinationTab && stack.toList() == destination) playTrack(track, row.history())
                         } catch (cancelled: CancellationException) { throw cancelled }
                         catch (failure: Exception) {
@@ -526,7 +535,7 @@ class MainActivity : ComponentActivity() {
                 }
                 CompositionLocalProvider(LocalFeedbackHost provides snackbars) {
                 if (syncViewState(cloudState) == SyncViewState.EXPIRED) FloatingNotice("登录已失效，请重新登录", "登录", ::openAccount)
-                if (playbackIssue.isNotBlank()) FloatingNotice(playbackIssue, onAction = ::retryPlayback)
+                if (playbackIssue.isNotBlank()) FloatingNotice(playbackIssue, if (controller?.sessionExtras?.getString("playbackRecovery").isNullOrEmpty()) "重试" else "立即重试", onAction = ::retryPlayback)
                 Row(Modifier.fillMaxSize()) {
                 if (wide && !showPlayer) AppNavigation(tab, true, ::switchTab)
                 Scaffold(modifier = Modifier.weight(1f), snackbarHost = { SnackbarHost(snackbars) }, bottomBar = {

@@ -20,8 +20,27 @@ class AccountContentApi(private val context: Context,
     private val client = http.newBuilder().followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(true).build()
     private val device = deviceId(context)
+    /** Wall time (incl. deep sleep) of the last exchange on this client's pool. */
+    @Volatile private var lastExchangeAt = 0L
+
+    /**
+     * OkHttp ages idle connections with System.nanoTime, which stops during deep sleep: after an
+     * hour with the screen off a NAT/server-dropped socket still looks minutes old and a GET is
+     * reused without a health check, then hangs until the read timeout. Use the real idle time.
+     */
+    private fun dropStaleConnections() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val last = lastExchangeAt
+        lastExchangeAt = now
+        if (last != 0L && now - last > STALE_IDLE_MS) {
+            client.connectionPool.evictAll()
+            StartupTiming.mark("pool_evicted_idle")
+        }
+    }
 
     companion object {
+        /** Idle connections older than this (real time) are not trusted on mobile networks. */
+        private const val STALE_IDLE_MS = 60_000L
         /** One exchange may not consume the whole operation budget. */
         private const val REQUEST_BUDGET_MS = 12_000L
         /** Catalogue + metadata + redirect + paid address still form one bounded operation. */
@@ -105,8 +124,12 @@ class AccountContentApi(private val context: Context,
             }
             timingStage?.let { StartupTiming.mark("${it}_request") }
             val outbound = builder.build()
+            dropStaleConnections()
+            // Every idempotent playback-path GET can stall on a dead pooled connection, not only
+            // metadata. The paid address is issued per request, so it is never sent twice.
+            val hedged = timingStage != null && timingStage != "paid_address"
             val response = try {
-                if (path == "/v1/track/baseInfo") HedgedPlaybackRequest.execute(ownedClient, outbound, requestDeadline)
+                if (hedged) HedgedPlaybackRequest.execute(ownedClient, outbound, requestDeadline)
                 else ownedClient.newCall(outbound).also { it.timeout().deadlineNanoTime(requestDeadline) }.execute()
             } finally { timingStage?.let { StartupTiming.mark("${it}_response") } }
             try { checkOwner() } catch (failure: Exception) { response.close(); throw failure }
