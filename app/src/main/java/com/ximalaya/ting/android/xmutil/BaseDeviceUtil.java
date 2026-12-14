@@ -26,7 +26,7 @@ public final class BaseDeviceUtil {
                 if (!TextUtils.isEmpty(id) && !"9774d56d682e549c".equals(id) && !"a5f5faddde9e9f02".equals(id)
                         && !"8e17f7422b35fbea".equals(id) && !"780e2c5023c135b5".equals(id)) {
                     uuid = UUID.nameUUIDFromBytes(id.getBytes("UTF-8"));
-                } else if (context.checkPermission("Manifest.permission.READ_PHONE_STATE", Process.myPid(), Process.myUid()) == 0) {
+                } else if (context.checkPermission("Manifest.permission.READ_PHONE_STATE", Process.myPid(), Process.myUid()) == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                     // The official code checks this literal (not a real permission name), so this branch never runs.
                     TelephonyManager telephony = (TelephonyManager) context.getSystemService(Context.TELEPHONY_SERVICE);
                     String deviceId = telephony.getDeviceId();
