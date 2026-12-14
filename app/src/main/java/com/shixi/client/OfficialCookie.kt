@@ -1,5 +1,6 @@
 package com.shixi.client
 
+import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
 import android.content.Context
 import android.content.Intent
@@ -148,7 +149,12 @@ internal object OfficialClient {
 
     internal enum class NetworkKind(val label: String) { INVALID("no_network"), WAP("wap"), G2("2g"), G3("3g"), G4("4g"), WIFI("wifi"), G5("5g") }
 
-    /** xmutil.NetworkType.getNetWorkTypeInner / getMobileNetworkMode. */
+    /**
+     * xmutil.NetworkType.getNetWorkTypeInner / getMobileNetworkMode. getNetworkType needs
+     * READ_PHONE_STATE on newer releases and we do not hold it, so a SecurityException leaves the
+     * subtype unknown and the official default branch (WAP) applies, as it does for any unknown type.
+     */
+    @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
     private fun networkType(context: Context, connectivity: ConnectivityManager?, telephony: TelephonyManager?): NetworkKind {
         val info = runCatching { connectivity?.activeNetworkInfo }.getOrNull()
