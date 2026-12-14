@@ -78,14 +78,14 @@ class WebLoginActivity : ComponentActivity() {
                                     }
                                     Box(Modifier.fillMaxWidth(0.8f).widthIn(max = 280.dp).aspectRatio(1f).border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(16.dp)))
                                 }
-                                Text("对准喜马拉雅网页上的登录二维码", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
+                                Text("对准喜马拉雅网页版、电脑版等显示的登录二维码", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterHorizontally))
                                 Spacer(Modifier.height(16.dp))
                             } else {
                                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                     Spacer(Modifier.height(48.dp))
                                     AppSymbol(AppIcon.Scan, modifier = Modifier.size(48.dp))
                                     Text("需要使用相机扫描二维码", style = MaterialTheme.typography.titleMedium)
-                                    Text(if (cameraBlocked) "请在系统设置中允许使用相机，返回后即可扫描。" else "允许相机权限后，即可扫描网页登录二维码。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (cameraBlocked) "请在系统设置中允许使用相机，返回后即可扫描。" else "允许相机权限后，即可扫描登录二维码。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (cameraBlocked) Button(onClick = {
                                         startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:$packageName")))
                                     }) { Text("打开相机权限") }
@@ -99,12 +99,13 @@ class WebLoginActivity : ComponentActivity() {
                                 when (state.stage) {
                                     WebLoginStage.LOGIN_REQUIRED -> {
                                         Text("登录后使用扫一扫", style = MaterialTheme.typography.headlineSmall)
-                                        Text("使用当前账号登录喜马拉雅网页版。", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text("使用当前账号扫码登录喜马拉雅网页版、电脑版等。", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Button(onClick = { startActivity(Intent(this@WebLoginActivity, AccountActivity::class.java)) }) { Text("去登录") }
                                     }
                                     WebLoginStage.CONFIRM, WebLoginStage.SENDING -> {
                                         AppSymbol(AppIcon.Person, modifier = Modifier.size(48.dp))
-                                        Text("确认登录喜马拉雅网页版", style = MaterialTheme.typography.headlineSmall)
+                                        Text("确认扫码登录", style = MaterialTheme.typography.headlineSmall)
+                                        Text("登录到：${state.client}", style = MaterialTheme.typography.titleMedium)
                                         Text("使用当前账号（ID：${state.uid}）登录", color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         Text("请确认二维码来自你正在使用的电脑。")
                                         if (state.stage == WebLoginStage.SENDING) LinearProgressIndicator(Modifier.fillMaxWidth())

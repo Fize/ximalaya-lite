@@ -12,7 +12,7 @@ import okhttp3.Call
 import java.io.IOException
 
 internal enum class WebLoginStage { SCANNING, CONFIRM, SENDING, SUCCESS, FAILURE, LOGIN_REQUIRED }
-internal data class WebLoginState(val stage: WebLoginStage = WebLoginStage.LOGIN_REQUIRED, val epoch: Int = 0, val uid: Long = 0, val notice: String = "")
+internal data class WebLoginState(val stage: WebLoginStage = WebLoginStage.LOGIN_REQUIRED, val epoch: Int = 0, val uid: Long = 0, val client: String = "", val notice: String = "")
 
 /** Ephemeral screen transaction: neither challenge nor credentials enter saved state. */
 internal class WebLoginFlow(private val account: AccountManager, private val api: WebLoginApi) {
@@ -46,11 +46,11 @@ internal class WebLoginFlow(private val account: AccountManager, private val api
     fun scanned(raw: String, epoch: Int) {
         if (!active || mutable.value.stage != WebLoginStage.SCANNING || mutable.value.epoch != epoch) return
         val code = WebLoginCode.parse(raw)
-        if (code == null) { failed("请扫描喜马拉雅网页版的登录二维码"); return }
+        if (code == null) { failed("请扫描喜马拉雅的登录二维码"); return }
         val lease = account.lease()
         if (lease == null) { reset(); return }
         pending = Confirmation(code, lease)
-        mutable.value = mutable.value.copy(stage = WebLoginStage.CONFIRM, uid = lease.session.uid)
+        mutable.value = mutable.value.copy(stage = WebLoginStage.CONFIRM, uid = lease.session.uid, client = code.client)
     }
     fun failed(notice: String) {
         if (!active || mutable.value.stage != WebLoginStage.SCANNING) return
@@ -69,8 +69,8 @@ internal class WebLoginFlow(private val account: AccountManager, private val api
             var notice: String? = null
             try { withContext(Dispatchers.IO) { api.accept(request.execute()) } }
             catch (failure: WebLoginFailure) { notice = failure.notice }
-            catch (_: IOException) { notice = "暂时无法确认登录，请查看网页状态后重新扫描" }
-            catch (_: Exception) { notice = "未能确认登录，请刷新网页二维码后重新扫描" }
+            catch (_: IOException) { notice = "暂时无法确认登录，请查看电脑上的登录状态后重新扫描" }
+            catch (_: Exception) { notice = "未能确认登录，请刷新电脑上的二维码后重新扫描" }
             if (!active || pending !== confirmation) return@launch
             if (!account.current(confirmation.lease)) { accountChanged(); return@launch }
             clear()

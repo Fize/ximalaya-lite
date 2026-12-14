@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <!-- Official PhoneGrade resolves a DIAL intent; the official app sees it through QUERY_ALL_PACKAGES. -->
+    <queries><intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent></queries>
     <application android:label="Ximalaya Lite" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false">
         <activity android:name=".AccountActivity" android:exported="false" />
         <activity android:name=".WebLoginActivity" android:exported="false" />
