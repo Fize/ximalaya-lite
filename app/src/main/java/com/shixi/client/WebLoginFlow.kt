@@ -24,8 +24,17 @@ internal class WebLoginFlow(private val account: AccountManager, private val api
     @Volatile private var pending: Confirmation? = null
     private var call: Call? = null
 
-    fun start() { active = true; reset() }
-    fun stop() { active = false; clear(); mutable.value = WebLoginState(epoch = mutable.value.epoch + 1) }
+    /**
+     * A finished scan holds no challenge and no credentials, so leaving the screen for a moment
+     * keeps its outcome on screen; both outcomes carry their own way on ("完成" / "重新扫描").
+     */
+    private fun settled() = mutable.value.stage == WebLoginStage.SUCCESS || mutable.value.stage == WebLoginStage.FAILURE
+    fun start() { active = true; if (!settled()) reset() }
+    fun stop() {
+        active = false
+        clear()
+        if (!settled()) mutable.value = WebLoginState(epoch = mutable.value.epoch + 1)
+    }
     fun close() { stop(); scope.cancel() }
     private fun clear() { pending = null; call?.cancel(); call = null }
     fun reset() {

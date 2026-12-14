@@ -232,6 +232,10 @@ class WebLoginVerification : Instrumentation() {
             waitFor("confirmed success") { transaction.state.value.stage == WebLoginStage.SUCCESS }
             check(calls.get() == 1)
             passed("explicit_confirm_posts_original_contract_once_and_accepts_ret_zero")
+            // libencrypt.so ends whichever process it is re-entered in after a pause, so the device
+            // token and XD only ever come from `:historySigner`; this process must stay clear of it.
+            check(!java.io.File("/proc/self/maps").readText().contains("libencrypt.so")) { "libencrypt.so is mapped here" }
+            passed("device_identity_reaches_the_cookie_without_loading_the_library_in_this_process")
             for ((status, payload) in listOf(200 to "{\"ret\":50}", 401 to "{}", 403 to "{}", 302 to "{}", 200 to "{}", 200 to "{\"ret\":\"0\"}", 200 to "{", 200 to "{\"ret\":1}")) {
                 responseCode = status; body = payload
                 runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); transaction.confirm() }
@@ -253,9 +257,16 @@ class WebLoginVerification : Instrumentation() {
             runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); transaction.confirm() }
             waitFor("timeout feedback") { transaction.state.value.stage == WebLoginStage.FAILURE }
             check(transaction.state.value.notice.contains("登录状态后重新扫描"))
+            // A settled outcome holds no challenge, so a trip away from the screen leaves it readable.
+            var settled = transaction.state.value
+            runOnMainSync { transaction.stop(); transaction.start() }
+            check(transaction.state.value == settled) { transaction.state.value.toString() }
             fail = false; responseCode = 200; body = "{\"ret\":0}"
             runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); transaction.confirm() }
             waitFor("next scan recovers") { transaction.state.value.stage == WebLoginStage.SUCCESS }
+            settled = transaction.state.value
+            runOnMainSync { transaction.stop(); transaction.start() }
+            check(transaction.state.value == settled) { transaction.state.value.toString() }
             passed("server_login_expiry_redirect_format_and_timeout_failures_recover_with_fresh_scan")
             val before = calls.get()
             runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); account.logout(); transaction.accountChanged(); transaction.confirm() }

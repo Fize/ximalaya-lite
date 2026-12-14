@@ -15,8 +15,6 @@ import android.os.Build
 import android.telephony.TelephonyManager
 import android.util.DisplayMetrics
 import android.view.WindowManager
-import com.ximalaya.ting.android.encryptservice.DeviceTokenUtil
-import com.ximalaya.ting.android.encryptservice.EncryptUtil
 import com.ximalaya.ting.android.xmutil.BaseDeviceUtil
 import java.net.URLEncoder
 import java.util.Locale
@@ -46,20 +44,31 @@ internal object OfficialClient {
 
     fun userAgent(): String = "ting_$VERSION(${utf8(Build.MODEL)},Android${Build.VERSION.SDK_INT})"
 
+    /**
+     * libencrypt.so ends the process when it is re-entered after a pause, so it only ever runs in
+     * the `:historySigner` process (see [DeviceIdentityReader]); the values are cached per process.
+     * Both are in the official code's omit-when-empty group except XD, whose key is always written.
+     */
+    @Volatile private var cachedIdentity: DeviceIdentity? = null
+    private fun identity(context: Context): DeviceIdentity =
+        cachedIdentity ?: synchronized(this) {
+            cachedIdentity ?: (DeviceIdentityReader.read(context) ?: DeviceIdentity("", "")).also { cachedIdentity = it }
+        }
+
     /** getCommonCookie(-1, null) for a logged-in request; resource type -1 adds no type-specific fields. */
     fun cookie(context: Context, uid: Long, token: String): String {
         val app = context.applicationContext
-        BaseDeviceUtil.setDeviceGrade(phoneGrade(app))
+        val device = identity(app)
         val core = buildString {
             append(ENVIRONMENT).append("&_device=android&")
-            deviceToken(app).takeIf { it.isNotEmpty() }?.let { append(it).append('&') }
+            device.token.takeIf { it.isNotEmpty() }?.let { append(it).append('&') }
             append(VERSION).append(';')
             append(ENVIRONMENT).append("&_token=").append(uid).append('&').append(token).append(';')
             append("channel=").append(CHANNEL).append(';')
             append("impl=").append(PACKAGE).append(';')
             append("osversion=").append(Build.VERSION.SDK_INT).append(';')
         }
-        val common = commonCookies(app)
+        val common = commonCookies(app, device.xd)
         // Config center has not overridden url_cookie_verify_mode: ds.f45189c keeps its default 1.
         val extra = "url_verify_mode=1;"
         return buildString {
@@ -72,7 +81,7 @@ internal object OfficialClient {
         }
     }
 
-    private fun commonCookies(context: Context): String {
+    private fun commonCookies(context: Context, xd: String): String {
         val connectivity = context.getSystemService(ConnectivityManager::class.java)
         val telephony = context.getSystemService(TelephonyManager::class.java)
         val network = networkType(context, connectivity, telephony)
@@ -89,31 +98,14 @@ internal object OfficialClient {
             // NSUP: last known location; no location permission, so empty and omitted.
             append("AID=").append(base64(androidId(context))).append(';')
             Build.MANUFACTURER.takeIf { it.isNotEmpty() }?.let { append("manufacturer=").append(utf8(it)).append(';') }
-            append("XD=").append(deviceInfo(context).replace("\n", "")).append(';')
+            append("XD=").append(xd.replace("\n", "")).append(';')
             // umid: Umeng UMID, no Umeng SDK, omitted.
-            append("xm_grade=").append(phoneGrade(context)).append(';')
+            append("xm_grade=").append(deviceGrade(context)).append(';')
             // Minors mode and special (elder / accessibility) mode are off.
             append("minorProtectionStatus=0;")
             append("specialModeStatus=0;")
             // ao / oaid / newChannelId / play-mode / pcdnFree / hmVOver3 are empty or off here.
         }
-    }
-
-    @Volatile private var cachedToken: String? = null
-    @Volatile private var cachedInfo: String? = null
-    @Volatile private var cachedGrade: Int? = null
-
-    /** DeviceUtil.s: DeviceTokenUtil.getDeviceToken (no Xuid, so the native old device token). */
-    private fun deviceToken(context: Context): String =
-        cachedToken ?: runCatching { DeviceTokenUtil.getDeviceToken(context) }.getOrNull().orEmpty().also { if (it.isNotEmpty()) cachedToken = it }
-
-    /**
-     * CommonRequestM.getDInfo. The official code recomputes per request; libencrypt.so aborts the
-     * process when OORARNmSWI is re-entered after an idle gap, and its value is constant for the
-     * process, so it is computed once. `XD=` is appended even when empty, as in the official code.
-     */
-    private fun deviceInfo(context: Context): String = cachedInfo ?: synchronized(this) {
-        cachedInfo ?: runCatching { EncryptUtil().deviceInfo(context) }.getOrNull().orEmpty().also { cachedInfo = it }
     }
 
     /** CommonRequestM.getAndroidId: BaseDeviceUtil.getAndroidId ("undefined" for missing or known-bad ids). */
@@ -181,8 +173,10 @@ internal object OfficialClient {
         return "${point.x},${point.y}"
     }
 
-    /** detect.PhoneGrade.e(): 0 real device, 1 missing hardware traits, 2 emulator. Native type is assumed >= 0. */
-    private fun phoneGrade(context: Context): Int = cachedGrade ?: run {
+    @Volatile private var cachedGrade: Int? = null
+
+    /** detect.PhoneGrade.e(): 0 real device, 1 missing hardware traits, 2 emulator. */
+    internal fun deviceGrade(context: Context): Int = cachedGrade ?: run {
         val grade = when {
             emulatorBuild() -> 2
             operatorNamedAndroid(context) -> 2
