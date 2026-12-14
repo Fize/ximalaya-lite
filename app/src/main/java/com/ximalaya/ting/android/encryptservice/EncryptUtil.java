@@ -71,4 +71,14 @@ public final class EncryptUtil {
         Context wrapper = context instanceof android.content.ContextWrapper ? context : new android.content.ContextWrapper(context);
         return xKWKHbbjRy(wrapper, keys.toArray(new String[0]), values.toArray(new String[0]), keys.size(), false);
     }
+    /** Official getDInfo: OORARNmSWI(context, use_java_device_token, use_java_android_id), both default true. */
+    public String deviceInfo(Context context) {
+        Context wrapper = context instanceof android.content.ContextWrapper ? context : new android.content.ContextWrapper(context);
+        return OORARNmSWI(wrapper, true, true);
+    }
+    /** Official DeviceTokenUtil.getOldDeviceToken, used when no Xuid is available. */
+    public String deviceToken(Context context) {
+        Context wrapper = context instanceof android.content.ContextWrapper ? context : new android.content.ContextWrapper(context);
+        return pmTQGJMvJa(wrapper);
+    }
 }

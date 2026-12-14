@@ -133,12 +133,23 @@ class WebLoginVerification : Instrumentation() {
             check(WebLoginCode.parse(qr) != null)
             val attacks = listOf(qr.replace("https:", "http:"), qr.replace("mobile.ximalaya.com", "mobile.ximalaya.com.evil.test"),
                 qr.replace("mobile.ximalaya.com", "evil.test@mobile.ximalaya.com"), qr.replace("mobile.ximalaya.com", "mobile.ximalaya.com:444"),
-                "$qr#fragment", "$qr&to=喜马拉雅WEB", "$qr&redirect=https://evil.test", qr.replace("喜马拉雅WEB", "车载"),
+                "$qr#fragment", "$qr&to=喜马拉雅WEB", "$qr&redirect=https://evil.test",
                 qr.replace("A".repeat(32), "A".repeat(31)), qr.replace("/qrcode/login/", "/qrcode/../login/"), "$qr\n", qr.replace("https://", "https:\\\\"),
                 qr.replace("A".repeat(32), "%41".repeat(32)))
             attacks.forEach { check(WebLoginCode.parse(it) == null) { "hostile QR accepted" } }
             check(WebLoginCode.parse(WebLoginCode.parse(qr)!!.url().toString()) != null)
-            passed("only_official_web_qr_canonicalized_and_hostile_urls_rejected")
+            // Desktop app QR (percent-encoded, as decoded from a real code): accepted, `to` round-trips unchanged.
+            val desktop = qr.replace("喜马拉雅WEB", "%E5%96%9C%E9%A9%AC%E6%8B%89%E9%9B%85%E7%94%B5%E8%84%91%E7%89%88")
+            val desktopCode = checkNotNull(WebLoginCode.parse(desktop)) { "desktop QR rejected" }
+            check(desktopCode.client == "喜马拉雅电脑版" && desktopCode.url().queryParameter("to") == "喜马拉雅电脑版")
+            check(desktopCode.url().toString() == desktop) { "desktop URL must be sent exactly as scanned" }
+            check(WebLoginCode.parse(qr)!!.client == "喜马拉雅网页版")
+            check(WebLoginCode.parse("$desktop&to=喜马拉雅WEB") == null)
+            // Other official clients are accepted and labelled by their own `to`; the label itself stays inert.
+            check(WebLoginCode.parse(qr.replace("喜马拉雅WEB", "车载"))!!.client == "车载")
+            listOf("", "%20", "%20WEB", "WEB%20", "A".repeat(25), "%0A", "WEB%E2%80%AE", "%3Cb%3E", "a%2Fb", "%E2%80%8B")
+                .forEach { check(WebLoginCode.parse(qr.replace("喜马拉雅WEB", it)) == null) { "hostile label accepted: $it" } }
+            passed("only_official_login_qr_canonicalized_and_hostile_urls_or_labels_rejected")
             val bytes = shell("cat /sdcard/Download/synthetic-web-qr.png")
             val bitmap = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
             val decoder = WebLoginQrDecoder()
@@ -188,6 +199,20 @@ class WebLoginVerification : Instrumentation() {
                 check(request.method == "POST" && WebLoginCode.parse(request.url.toString()) != null && request.body!!.isOneShot())
                 check(request.header("Cookie")!!.contains("1&_token=${account.lease()!!.session.uid}&synthetic-web-login-token;"))
                 check(request.header("Cookie2") == "\$version=1")
+                // Official CommonRequestM.addHeader / getCommonCookie(-1): header order, field order, official identity.
+                check((0 until request.headers.size).map { request.headers.name(it) }.take(4) == listOf("Cookie", "Cookie2", "Accept", "user-agent"))
+                check(request.header("user-agent") == "ting_9.4.74(${java.net.URLEncoder.encode(android.os.Build.MODEL, "UTF-8")},Android${android.os.Build.VERSION.SDK_INT})")
+                val cookie = request.header("Cookie")!!
+                val fields = cookie.removeSuffix(";").split(';')
+                check(Regex("1&_device=android&[^&;]+&9\\.4\\.74").matches(fields[0])) { fields[0] }
+                check(fields[1] == "1&_token=${account.lease()!!.session.uid}&synthetic-web-login-token")
+                check(fields.subList(2, 5) == listOf("channel=seo-web-1", "impl=com.ximalaya.ting.android", "osversion=${android.os.Build.VERSION.SDK_INT}"))
+                val keys = fields.drop(5).map { it.substringBefore('=') }
+                val expected = listOf("device_model", "XIM", "c-oper", "net-mode", "freeFlowType", "res", "AID", "manufacturer", "XD",
+                    "xm_grade", "minorProtectionStatus", "specialModeStatus", "url_verify_mode", "domain", "path")
+                check(keys == expected || keys == expected - "net-mode") { keys.toString() }
+                check(!cookie.contains("com.shixi") && !cookie.contains("9.4.74.3") && cookie.endsWith("domain=.ximalaya.com;path=/;"))
+                check(fields.first { it.startsWith("XD=") }.length > 3 && fields.first { it.startsWith("AID=") }.length > 4)
                 val content = Buffer(); request.body!!.writeTo(content); check(content.readUtf8() == "null")
                 entered?.countDown(); release?.let { check(it.await(10, TimeUnit.SECONDS)) }
                 if (fail) throw IOException("synthetic timeout")
@@ -212,11 +237,22 @@ class WebLoginVerification : Instrumentation() {
                 runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); transaction.confirm() }
                 waitFor("failure is visible") { transaction.state.value.stage == WebLoginStage.FAILURE }
                 if (status in listOf(401, 403) || payload.contains("50")) check(transaction.state.value.notice.contains("登录状态"))
+                if (payload == "{\"ret\":1}") check(transaction.state.value.notice.endsWith("（ret=1）"))
             }
+            for ((ret, hint) in listOf(20000 to "冻结", 20004 to "身份验证", 20005 to "身份验证", 20012 to "身份验证", 33009 to "绑定")) {
+                responseCode = 200; body = "{\"ret\":$ret,\"msg\":\"x\"}"
+                runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); transaction.confirm() }
+                waitFor("official code $ret") { transaction.state.value.stage == WebLoginStage.FAILURE }
+                check(transaction.state.value.notice.contains(hint) && transaction.state.value.notice.endsWith("（ret=$ret：x）")) { transaction.state.value.notice }
+            }
+            responseCode = 200; body = "{\"ret\":3,\"msg\":\"二维码已过期\\u202e<b>\"}"
+            runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); transaction.confirm() }
+            waitFor("server detail") { transaction.state.value.stage == WebLoginStage.FAILURE }
+            check(transaction.state.value.notice.endsWith("（ret=3：二维码已过期b）")) { transaction.state.value.notice }
             fail = true
             runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); transaction.confirm() }
             waitFor("timeout feedback") { transaction.state.value.stage == WebLoginStage.FAILURE }
-            check(transaction.state.value.notice.contains("网页状态"))
+            check(transaction.state.value.notice.contains("登录状态后重新扫描"))
             fail = false; responseCode = 200; body = "{\"ret\":0}"
             runOnMainSync { transaction.reset(); transaction.scanned(qr, transaction.state.value.epoch); transaction.confirm() }
             waitFor("next scan recovers") { transaction.state.value.stage == WebLoginStage.SUCCESS }
