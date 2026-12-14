@@ -56,10 +56,7 @@ internal class WebLoginApi(context: Context, private val account: AccountManager
     fun call(code: WebLoginCode, lease: AccountLease, permitted: () -> Boolean): Call {
         val url = code.url()
         check(WebLoginCode.parse(url.toString()) != null)
-        // CommonRequestM.addHeader(builder, null, url): Cookie, Cookie2, Accept, user-agent, in that order.
         val request = Request.Builder().url(url)
-            .header("Cookie", OfficialClient.cookie(app, lease.session.uid, lease.session.token))
-            .header("Cookie2", "\$version=1").header("Accept", "*/*").header("user-agent", OfficialClient.userAgent())
             .post(object : RequestBody() {
                 override fun contentType() = "application/json; charset=utf-8".toMediaType()
                 override fun contentLength() = 4L
@@ -67,10 +64,15 @@ internal class WebLoginApi(context: Context, private val account: AccountManager
                 override fun writeTo(sink: BufferedSink) { sink.writeUtf8("null") }
             }).build()
         // Recheck just before dispatch; leaving the screen or changing accounts revokes the permit.
+        // The identity is also taken here: it needs an IPC round trip and must not block the UI.
         val guarded = http.newBuilder().apply {
             interceptors().add(0) { chain ->
                 if (!account.current(lease) || !permitted()) throw WebLoginFailure("登录状态已变化，请重新扫描")
-                chain.proceed(chain.request())
+                // CommonRequestM.addHeader(builder, null, url) order: Cookie, Cookie2, Accept, user-agent.
+                chain.proceed(chain.request().newBuilder()
+                    .header("Cookie", OfficialClient.cookie(app, lease.session.uid, lease.session.token))
+                    .header("Cookie2", "\$version=1").header("Accept", "*/*")
+                    .header("user-agent", OfficialClient.userAgent()).build())
             }
         }.build()
         return guarded.newCall(request)
