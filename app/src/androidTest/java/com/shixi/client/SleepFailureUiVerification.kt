@@ -27,8 +27,10 @@ class SleepFailureUiVerification : Instrumentation() {
                 nodes("Dismiss").firstOrNull()?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
                 Thread.sleep(500)
             }
+            // finish() ends the process before finally runs, so restore the directory first.
+            check(dir.setWritable(true,true))
             out.putString("result","PASS failed sleep update shows feedback repeatedly and keeps prior deadline");finish(-1,out)
-        }catch(t:Throwable){val labels=mutableListOf<String>();fun walk(n:AccessibilityNodeInfo?) {if(n==null)return;if(n.text!=null || n.contentDescription!=null)labels.add("${n.text}|${n.contentDescription}");for(i in 0 until n.childCount)walk(n.getChild(i))};uiAutomation.clearCache();walk(uiAutomation.rootInActiveWindow);out.putString("visible",labels.joinToString());out.putString("failure",t.stackTraceToString());finish(0,out)}
+        }catch(t:Throwable){dir.setWritable(true,true);val labels=mutableListOf<String>();fun walk(n:AccessibilityNodeInfo?) {if(n==null)return;if(n.text!=null || n.contentDescription!=null)labels.add("${n.text}|${n.contentDescription}");for(i in 0 until n.childCount)walk(n.getChild(i))};uiAutomation.clearCache();walk(uiAutomation.rootInActiveWindow);out.putString("visible",labels.joinToString());out.putString("failure",t.stackTraceToString());finish(0,out)}
         finally{dir.setWritable(true,true);activity?.let {runOnMainSync {it.finish()}}}
     }
 }
