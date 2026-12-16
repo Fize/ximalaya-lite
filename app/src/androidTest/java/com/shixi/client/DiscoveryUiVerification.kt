@@ -18,7 +18,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 
 /**
  * Drives the real Activity against a fixture-backed transport: five discovery
- * tabs, category drill-down, and the guarantee that ad modules never render.
+ * tabs, category tab → tag wall → filtered tag page, and the guarantee that ad modules never render.
  */
 class DiscoveryUiVerification : Instrumentation() {
     override fun onCreate(arguments: Bundle?) { super.onCreate(arguments); start() }
@@ -43,19 +43,24 @@ class DiscoveryUiVerification : Instrumentation() {
                         {"albumId":101,"albumTitle":"推荐专辑甲","albumCoverPath":"a.jpg","albumUserNickName":"主播甲","albumPlayCount":12000,"albumTrackCount":30,"isPaid":false}]}]}}""")
                 url.contains("explore/guessYouLike") -> body("""{"ret":200,"data":{"count":1,"recommendInfoList":[
                     {"albumId":102,"albumTitle":"猜你喜欢乙","albumCoverPath":"b.jpg","albumUserNickName":"主播乙","albumPlayCount":34000,"albumTrackCount":12,"isPaid":true}]}}""")
-                url.contains("category/breadcrumbCategoryInfo") -> body("""{"ret":200,"data":{"categories":[
-                    {"id":9,"displayName":"历史","pinyin":"lishi"},{"id":2,"displayName":"音乐","pinyin":"yinyue"}]}}""")
-                url.contains("category/allCategoryInfo") -> body("""{"ret":200,"data":[
-                    {"name":"知识","categories":[{"id":9,"displayName":"历史"},{"id":2,"displayName":"音乐"}]}]}""")
-                url.contains("queryCategoryPage") -> body("""{"ret":0,"data":{"categoryId":9,"categoryDisplayName":"历史",
-                    "subCategories":[{"subCategoryId":1,"code":"zhengshi","displayValue":"正史"}],
-                    "categoryMetaDatas":[{"id":131,"name":"是否完本","metaValues":[{"id":2560,"displayName":"已完本"}]}],
-                    "firstPageCategoryAlbums":{"page":1,"totalCount":100,"albumBriefDetailInfos":[
-                        {"albumInfo":{"id":201,"title":"分类专辑丙","cover":"c.jpg","albumFinishTag":2,"albumPayType":0},
-                         "anchorInfo":{"id":9,"nickname":"主播丙"},"statCountInfo":{"playCount":5000,"trackCount":20}}]}}}""")
-                url.contains("queryCategoryAlbumsByPage") -> body("""{"ret":0,"data":{"page":1,"albumBriefDetailInfos":[
-                    {"albumInfo":{"id":202,"title":"分类分页丁","cover":"d.jpg","albumFinishTag":2,"albumPayType":0},
-                     "anchorInfo":{"id":9,"nickname":"主播丁"},"statCountInfo":{"playCount":6000,"trackCount":21}}]}}""")
+                url.contains("queryCardList/all_category") -> body("""{"ret":0,"data":{"cards":[{"cardType":"tagList","body":[
+                    {"id":9,"title":"历史","refId":1,"extraInfo":{"categoryId":"9"},"subElements":[
+                        {"id":501,"categoryId":9,"title":"正史","subTitle":"1万+部","landingPage":"iting://open?msg_type=445&categoryId=9&metaTitle=11564:题材,11600:正史&metaValueId=501"},
+                        {"id":0,"categoryId":9,"title":"全部","landingPage":"iting://open?msg_type=445&categoryId=9"}]},
+                    {"id":2,"title":"音乐","refId":2,"extraInfo":{"categoryId":"2"}}]}]}}""")
+                url.contains("tagListByCategoryId") -> body("""{"ret":0,"data":{"body":[
+                    {"id":601,"categoryId":2,"title":"民谣","subTitle":"5千+部","landingPage":"iting://open?msg_type=445&categoryId=2&metaTitle=11564:风格,11700:民谣&metaValueId=601"}]}}""")
+                url.contains("meta/searchParams") -> body("""{"ret":0,"data":{
+                    "hotTags":[{"id":11600,"refId":501,"title":"11564:题材,11600:正史","summary":"正史"}],
+                    "sortTypeKvs":[{"k":"综合排序","v":0},{"k":"最新上架","v":1}],
+                    "paidTypeKvs":[{"k":"不限","v":0},{"k":"免费","v":1}],
+                    "finishedTypeKvs":[{"k":"全部状态","v":0},{"k":"已完本","v":2}]}}""")
+                url.contains("mobile-category/v1/search") -> {
+                    val sent = okio.Buffer().also { request.body?.writeTo(it) }.readUtf8()
+                    val (id, title) = if (sent.contains("\"finishedType\":2")) 202 to "分类分页丁" else 201 to "分类专辑丙"
+                    body("""{"ret":0,"data":{"hasMore":false,"body":[
+                        {"bizType":"Album","refId":$id,"title":"$title","cover":"c.jpg","subTitle":"简介","anchor":{"uid":9},"status":{"isPaid":0}}]}}""")
+                }
                 url.contains("rank/queryRankClusterDetail") -> body("""{"ret":0,"data":[
                     {"clusterCode":"hotplay","categoryInfos":[{"title":"热门","categoryCode":"all","rankId":47}]},
                     {"clusterCode":"anchorInfluence","categoryInfos":[{"title":"有声书主播","categoryCode":"voiceActor74","rankId":95}]}]}""")
@@ -122,16 +127,18 @@ class DiscoveryUiVerification : Instrumentation() {
             check(nodes("sponsored").isEmpty()) // ad module never rendered
 
             click("分类")
-            waitFor("category grid") { nodes("历史").isNotEmpty() }
-            click("历史")
-            waitFor("category page") { nodes("分类专辑丙").isNotEmpty() && nodes("正史").isNotEmpty() }
+            waitFor("category tabs") { nodes("历史").isNotEmpty() && nodes("正史").isNotEmpty() }
+            click("正史")
+            waitFor("tag page") { nodes("分类专辑丙").isNotEmpty() && nodes("综合排序").isNotEmpty() }
             click("筛选")
-            waitFor("filter sheet") { nodes("是否完本").isNotEmpty() }
+            waitFor("filter sheet") { nodes("状态").isNotEmpty() }
             click("已完本")
             click("应用")
             waitFor("filtered page") { nodes("分类分页丁").isNotEmpty() }
             back()
-            waitFor("back to grid") { nodes("历史").isNotEmpty() }
+            waitFor("back to tag wall") { nodes("正史").isNotEmpty() && nodes("分类分页丁").isEmpty() }
+            click("音乐")
+            waitFor("lazily loaded tag wall") { nodes("民谣").isNotEmpty() }
 
             click("广播")
             waitFor("radio modules") { nodes("头部调频").isNotEmpty() && nodes("测试电台").isNotEmpty() }

@@ -2,8 +2,10 @@ package com.shixi.protocol
 
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -29,6 +31,7 @@ class DiscoveryApi(
         private const val M = "https://m.ximalaya.com/m-revision/page"
         private const val MOBILE = "https://mobile.ximalaya.com"
         private const val LIVE = "https://live.ximalaya.com"
+        private val JSON_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 
     // ---- raw bodies (used for disk cache) ----
@@ -90,6 +93,45 @@ class DiscoveryApi(
         return DiscoveryParsers.categoryAlbums(getJson(query, UA_M))
     }
 
+    // ---- official 9.4.74 category tabs (CategoryListV2Fragment → TagChannelContentFragmentV2) ----
+
+    fun categoryTabs(): List<CategoryTab> =
+        DiscoveryParsers.categoryTabs(json(post("$MOBILE/mobile-category/sceneCard/v2/queryCardList/all_category", "{}")))
+
+    fun categoryTabTags(tab: CategoryTab): List<CategoryTag> {
+        val body = JSONObject().put("dsId", tab.refId.toString()).put("extraInfo", JSONObject(tab.extraInfo))
+        return DiscoveryParsers.categoryTabTags(json(post(
+            "$MOBILE/discovery-feed/sceneCard/v2/cardTabChangeData/tagListByCategoryId",
+            body.toString(),
+        )))
+    }
+
+    fun tagSearchParams(categoryId: Int, metaValueId: Long, metaTitle: String): TagSearchParams {
+        val url = buildString {
+            append("$MOBILE/mobile-category/v1/meta/searchParams?categoryId=").append(categoryId)
+            // Same rule as the official ChannelCategoryMetadataFragmentV2: no tag, no meta params.
+            if (metaValueId > 0) {
+                append("&metaValueId=").append(metaValueId)
+                append("&metaTitle=").append(enc(metaTitle))
+            }
+        }
+        return DiscoveryParsers.tagSearchParams(getJson(url, UA_MOBILE))
+    }
+
+    /** The server pages by 10; [tag] null searches the whole category. */
+    fun tagAlbums(categoryId: Int, tag: TagFilter?, sort: Int, paid: Int, finished: Int, page: Int): TagAlbumPage {
+        val tags = org.json.JSONArray()
+        if (tag != null) tags.put(org.json.JSONArray().put(JSONObject().put("metaId", tag.metaId).put("title", tag.path)))
+        val body = JSONObject()
+            .put("categoryId", categoryId)
+            .put("sortType", sort)
+            .put("paidType", paid)
+            .put("finishedType", finished)
+            .put("tags", tags)
+            .put("pageId", page.coerceAtLeast(1))
+        return DiscoveryParsers.tagAlbums(json(post("$MOBILE/mobile-category/v1/search", body.toString())))
+    }
+
     fun rankGroups(): List<RankGroup> = DiscoveryParsers.rankGroups(getJson("$M/rank/queryRankCluster", UA_M))
 
     fun rankCategories(clusterCode: String): List<RankCategory> =
@@ -114,9 +156,15 @@ class DiscoveryApi(
 
     // ---- transport ----
 
-    fun get(url: String, userAgent: String, cookie: String? = null): String {
-        val builder = Request.Builder().url(url)
-            .header("User-Agent", userAgent)
+    fun get(url: String, userAgent: String, cookie: String? = null): String =
+        execute(Request.Builder().url(url), userAgent, cookie)
+
+    /** JSON POST as the official client's `basePostRequestJsonStr` sends it. */
+    fun post(url: String, jsonBody: String, userAgent: String = UA_MOBILE): String =
+        execute(Request.Builder().url(url).post(jsonBody.toRequestBody(JSON_TYPE)), userAgent, null)
+
+    private fun execute(builder: Request.Builder, userAgent: String, cookie: String?): String {
+        builder.header("User-Agent", userAgent)
             .header("Accept", "application/json,text/plain,*/*")
         if (!cookie.isNullOrBlank()) {
             builder.header("Cookie", cookie).header("Cookie2", "\$version=1")

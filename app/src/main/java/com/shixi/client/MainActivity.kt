@@ -659,7 +659,11 @@ class MainActivity : ComponentActivity() {
                             })
                     } else if (key == "discover-category-$tab") {
                         Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
-                            DiscoverCategoryPage(discovery, categoryByTab[tab].orEmpty(), { openAlbum(albumItem(it)) }, ::navigateBack)
+                            // The category tab opens official tag pages; recommendation "more" links still carry a category code.
+                            val target = categoryByTab[tab].orEmpty()
+                            val tagRoute = TagRoute.decode(target)
+                            if (tagRoute != null) DiscoverTagPage(discovery, tagRoute, { openAlbum(albumItem(it)) }, ::navigateBack)
+                            else DiscoverCategoryPage(discovery, target, { openAlbum(albumItem(it)) }, ::navigateBack)
                         }
                     } else if (key == "discover-anchor-$tab") {
                         Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {

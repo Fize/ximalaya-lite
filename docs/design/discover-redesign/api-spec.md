@@ -275,6 +275,17 @@ GET .../queryCategoryAlbumsByPage?categoryCode=lishi&page=1&pageSize=30&sort=1
 - `statCountInfo`：`playCount` `trackCount`
 - `pageUriInfo`：`categoryCode`（pinyin）`url`
 
+### 4.8 官方 9.4.74 分类 tab（发现页「分类」的数据源）
+
+> 2026-12-15 实测 + jadx 对照（`CategoryListV2Fragment` → `CategoryV2SubListFragment` → `TagChannelContentFragmentV2` / `ChannelCategoryMetadataFragmentV2`）。匿名、UA `ting_9.4.74.3(Android)` 即可。
+>
+> **为什么换掉 4.1–4.6**：Web/M 站分类树里有 13 个旧分类（情感生活 10、影视 23、人文 39、IT科技 18、头条 1、二次元 24、戏曲 16、旅游 22、健康养生 7、时尚生活 31、教育培训 17、品牌之声 42、汽车 21）在 M 站、Web `category/v2/albums`、移动端 `mobile/discovery/v2/category/metadata/albums` 全部返回 `totalCount 0`。官方客户端已改用下面这套虚拟分类（情感 1069、科技 1068、人文国学 1002、热点资讯 1005、生活娱乐 1070、图书 1001、悬疑 1061、播客 95 等）。4.3–4.6 仅保留给推荐卡片「更多」（pinyin code）。
+
+1. **Tab 列表**：`POST https://mobile.ximalaya.com/mobile-category/sceneCard/v2/queryCardList/all_category`，JSON body `{}`。`data.cards[cardType=tagList].body[]`：`id`（categoryId）`title` `refId`（110241）`extraInfo`；只有第一个 tab 内联 `subElements`。
+2. **Tab 标签墙**：`POST https://mobile.ximalaya.com/discovery-feed/sceneCard/v2/cardTabChangeData/tagListByCategoryId`，body `{"dsId":"<refId>","extraInfo":<tab.extraInfo 原样>}`。`data.body[]`：`id`（metaValueId）`categoryId` `title` `subTitle`（如「10万+部」）`landingPage`（`iting://open?msg_type=445&categoryId=..&metaTitle=..&metaValueId=..`）。末尾 `id=0` 的「全部 / 查看更多」= 同一标签页、不预选标签。
+3. **标签页筛选项**：`GET https://mobile.ximalaya.com/mobile-category/v1/meta/searchParams?categoryId=&metaValueId=&metaTitle=`（`metaValueId<=0` 时两个 meta 参数都不传，与官方一致）。`data.hotTags[]`：`id`（metaId）`refId`（对应标签墙的 metaValueId）`title`（路径串，如 `hot11564:兴趣题材,11574:情感`）`summary`（显示名）；`sortTypeKvs`（综合 4 / 播放最多 3 / 最新发布 5 / 口碑最高 6）`paidTypeKvs`（全部 0 / 免费 1 / 付费 2）`finishedTypeKvs`（全部 0 / 完结 2 / 连载 1）。
+4. **专辑列表**：`POST https://mobile.ximalaya.com/mobile-category/v1/search`，body `{"categoryId":1069,"sortType":4,"paidType":0,"finishedType":0,"tags":[[{"metaId":11574,"title":"hot11564:兴趣题材,11574:情感"}]],"pageId":1}`。每页 10 条，`data.hasMore` 控制翻页；`data.body[]`（`bizType=Album`）：`refId`（albumId）`title` `cover` `subTitle` `anchor.uid`（无昵称）`status.isPaid` `extraInfo.showTags[type=count/play].value`（播放数）。实测切换标签、`pageId`、`sortType`、`paidType=2`（结果全为付费）、`finishedType` 均生效；body 缺字段时返回 HTTP 500。
+
 ---
 
 ## 5. 榜单

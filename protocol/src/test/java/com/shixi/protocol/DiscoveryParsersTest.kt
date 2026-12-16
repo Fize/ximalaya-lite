@@ -272,4 +272,95 @@ class DiscoveryParsersTest {
         assertTrue(url.contains("subCategoryCode=zhengshi"))
         assertTrue(url.contains("metas=131_2560-132_2722"))
     }
+
+    // ---- official 9.4.74 category tabs (fixtures captured 2026-12-15) ----
+
+    @Test
+    fun categoryTabsMatchTheOfficialTabRow() {
+        val tabs = DiscoveryParsers.categoryTabs(json("category_v2_tabs.json"))
+        assertEquals(
+            listOf("小说", "图书", "播客", "儿童", "相声评书", "历史", "音乐", "人文国学", "悬疑", "外语", "个人成长", "热点资讯", "情感", "科技", "商业财经", "生活娱乐"),
+            tabs.map { it.title },
+        )
+        val novel = tabs.first()
+        assertEquals(3, novel.id)
+        assertEquals(110241L, novel.refId)
+        assertTrue(novel.tags.size > 100)
+        assertEquals("男频", novel.tags.first().title)
+        assertEquals(5162L, novel.tags.first().id)
+        assertEquals("11564:采信标签,11565:网文,11610:男频", novel.tags.first().metaTitle)
+        // Only the first tab is inlined; the others load their tag wall on demand.
+        assertTrue(tabs.drop(1).all { it.tags.isEmpty() })
+        assertEquals("1069", JSONObject(tabs.first { it.title == "情感" }.extraInfo).getString("categoryId"))
+    }
+
+    @Test
+    fun categoryTabTagsKeepTitleCountAndMetaTitle() {
+        val tags = DiscoveryParsers.categoryTabTags(json("category_v2_tags_1069.json"))
+        assertEquals(13, tags.size)
+        val all = tags.last()
+        assertEquals(0L, all.id)
+        assertEquals("全部", all.title)
+        assertEquals("", all.metaTitle)
+        val first = tags.first()
+        assertEquals(490L, first.id)
+        assertEquals(1069, first.categoryId)
+        assertEquals("情感", first.title)
+        assertEquals("10万+部", first.subtitle)
+        assertEquals("11564:兴趣题材,11574:情感", first.metaTitle)
+    }
+
+    @Test
+    fun tagSearchParamsExposeHotTagsAndOptions() {
+        val params = DiscoveryParsers.tagSearchParams(json("category_v2_search_params.json"))
+        assertEquals(12, params.tags.size)
+        val first = params.tags.first()
+        assertEquals(11574L, first.metaId)
+        assertEquals(490L, first.refId)
+        assertEquals("情感", first.label)
+        assertEquals("hot11564:兴趣题材,11574:情感", first.path)
+        assertEquals(listOf("综合排序", "播放最多", "最新发布", "口碑最高"), params.sorts.map { it.label })
+        assertEquals(listOf(4, 3, 5, 6), params.sorts.map { it.value })
+        assertEquals(listOf(0, 1, 2), params.paid.map { it.value })
+        assertEquals(listOf(0, 2, 1), params.finished.map { it.value })
+    }
+
+    @Test
+    fun tagAlbumsMapSearchCardsToAlbums() {
+        val page = DiscoveryParsers.tagAlbums(json("category_v2_search.json"))
+        assertTrue(page.hasMore)
+        assertEquals(10, page.albums.size)
+        page.albums.forEach { album ->
+            assertTrue(album.valid)
+            assertTrue(album.cover.startsWith("https://"))
+            assertTrue(album.anchorId > 0)
+        }
+        assertEquals("美人心计", page.albums.first().title)
+        assertNotNull(page.albums.first().playCount)
+    }
+
+    @Test
+    fun tagSearchPostsTheOfficialBody() {
+        var method = ""
+        var url = ""
+        val body = okio.Buffer()
+        val api = DiscoveryApi(transport = { request ->
+            method = request.method
+            url = request.url.toString()
+            request.body?.writeTo(body)
+            response("""{"ret":0,"data":{"body":[],"hasMore":false}}""")
+        })
+        api.tagAlbums(1069, TagFilter(11574, 490, "情感", "hot11564:兴趣题材,11574:情感"), sort = 3, paid = 2, finished = 1, page = 2)
+        assertEquals("POST", method)
+        assertTrue(url.endsWith("/mobile-category/v1/search"))
+        val sent = JSONObject(body.readUtf8())
+        assertEquals(1069, sent.getInt("categoryId"))
+        assertEquals(3, sent.getInt("sortType"))
+        assertEquals(2, sent.getInt("paidType"))
+        assertEquals(1, sent.getInt("finishedType"))
+        assertEquals(2, sent.getInt("pageId"))
+        val tag = sent.getJSONArray("tags").getJSONArray(0).getJSONObject(0)
+        assertEquals(11574L, tag.getLong("metaId"))
+        assertEquals("hot11564:兴趣题材,11574:情感", tag.getString("title"))
+    }
 }
