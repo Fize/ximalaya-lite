@@ -30,7 +30,7 @@ class PlaybackCatalogueVerification : Instrumentation() {
     unblock.countDown()
     check(first.get(10, TimeUnit.SECONDS) == second.get(10, TimeUnit.SECONDS))
     check(calls.get() == 1)
-    now = 30_001; cache.tracks(7, 1); check(calls.get() == 2)
+    now = 10 * 60_000L + 1; cache.tracks(7, 1); check(calls.get() == 2)
     cache.tracks(7, 2); check(calls.get() == 3)
    } finally { workers.shutdownNow() }
    val entered = CountDownLatch(1)

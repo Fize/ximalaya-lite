@@ -68,7 +68,7 @@ class MemberVerification : Instrumentation() {
                     path == "/v1/track/baseInfo" -> """{"ret":0,"trackId":${if (wrongId) 13 else 12},"albumId":34,"status":1,"isPublic":true,"isPaid":true,"isAuthorized":$granted,"vipFreeType":1,"playUrl64":"https://mobile.ximalaya.com/mobile/redirect/fixture"}"""
                     path.startsWith("/mobile/redirect/") -> { code = 302; "" }
                     path.startsWith("/mobile/v1/album/track/") -> {
-                        if (request.header("Cookie") != null) { code = 500; """{"ret":500}""" }
+                        if (request.header("Cookie").orEmpty().contains("1&_token=")) { code = 500; """{"ret":500}""" }
                         else """{"ret":0,"data":{"list":[{"trackId":12,"title":"controlled paid episode","isPaid":true,"isAuthorized":false,"vipFreeType":1}]}}"""
                     }
                     path == "/mobile/v1/album/info" -> """{"ret":0,"albumId":34,"vipFreeType":1}"""
@@ -84,7 +84,8 @@ class MemberVerification : Instrumentation() {
             test("controlled_guest_request_has_no_token") {
                 granted = false
                 check(runCatching { content.resolve(locked) }.exceptionOrNull() is ContentAccessException)
-                check(requests.last().header("Cookie") == null)
+                // Guests send the official anonymous device cookie (see EpisodeAccessVerification), never a token.
+                check(!requests.last().header("Cookie").orEmpty().contains("1&_token="))
             }
             login(); granted = true
             test("controlled_paid_grant_first_party_cookie_no_cdn_or_redirect_forwarding") {
@@ -98,7 +99,7 @@ class MemberVerification : Instrumentation() {
             test("controlled_signed_in_catalogue_survives_cookie_rejection_without_losing_account") {
                 requests.clear()
                 check(content.tracks(34).single().id == 12L)
-                check(requests.isNotEmpty() && requests.all { it.header("Cookie") == null && it.header("Cookie2") == null })
+                check(requests.isNotEmpty() && requests.all { !it.header("Cookie").orEmpty().contains("1&_token=") })
                 check(accounts.state.value.signedIn)
             }
             val resolver = PlaybackResolver(content::tracks, content::resolve, owner = accounts::contentIdentity)
@@ -202,7 +203,7 @@ class MemberVerification : Instrumentation() {
             out.putString("scope", "Controlled synthetic authorization and identity tests; public endpoints only. Real SVIP phone acceptance pending.")
             finish(-1, out)
         } catch (failure: Throwable) {
-            out.putStringArrayList("passed", passed); out.putString("failure", failure.javaClass.simpleName)
+            out.putStringArrayList("passed", passed); out.putString("failure", failure.stackTraceToString().take(1500))
             finish(0, out)
         }
     }
