@@ -84,6 +84,12 @@ class PlaybackService : MediaSessionService() {
             StartupTiming.mark("media_pool_evicted_idle")
         }
     }
+    /** Connections from a network that is gone would stall the next CDN request until its read timeout. */
+    private fun dropMediaConnections() {
+        if (!::mediaHttp.isInitialized) return
+        mediaHttp.connectionPool.evictAll()
+        StartupTiming.mark("media_pool_evicted_network")
+    }
     private lateinit var resolver: PlaybackResolver
     private fun knownDuration(): Long {
         if (engine.duration > 0) return engine.duration
@@ -132,12 +138,17 @@ class PlaybackService : MediaSessionService() {
         private const val STALE_MEDIA_IDLE_MS = 60_000L
     }
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { handler.post { if (!destroyed) { recovery.networkAvailable(); cloudSync.resume() } } }
+        override fun onAvailable(network: Network) {
+            if (NetworkState.defaultNetworkChanged(network)) dropMediaConnections()
+            handler.post { if (!destroyed) { recovery.networkAvailable(); cloudSync.resume() } }
+        }
+        override fun onLost(network: Network) { if (NetworkState.defaultNetworkLost(network)) dropMediaConnections() }
         override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
             if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) handler.post { if (!destroyed) { recovery.networkAvailable(); cloudSync.resume() } }
         }
     }
-    private fun online(): Boolean = NetworkState.online(connectivity)
+    /** Recovery retries on any connected network; requiring VALIDATED left it waiting forever on networks that never validate. */
+    private fun online(): Boolean = NetworkState.connected(connectivity)
     private fun alarm(): PendingIntent = PendingIntent.getBroadcast(this, 0, Intent(this, SleepReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun setSleep(minutes: Int) {
         val manager = getSystemService(AlarmManager::class.java)

@@ -43,9 +43,17 @@ internal class AlbumPlaybackQueue(
     fun more(direction: Int) { if (issue.isEmpty()) load(if (ready) direction else 0) }
     fun move(direction: Int) {
         cancelIntent()
-        if (direction < 0 && player.hasPreviousMediaItem()) player.seekToPreviousMediaItem()
-        else if (direction > 0 && player.hasNextMediaItem()) player.seekToNextMediaItem()
+        if (direction < 0 && player.hasPreviousMediaItem()) { player.seekToPreviousMediaItem(); restartIfFailed() }
+        else if (direction > 0 && player.hasNextMediaItem()) { player.seekToNextMediaItem(); restartIfFailed() }
         else if (if (direction < 0) before else after) { step = direction; issue = ""; load(if (ready) direction else 0) }
+    }
+
+    /**
+     * After a load error the player sits in IDLE; seeking to another episode does not reload it, so
+     * "next" after a failure only showed the error again until the app was restarted.
+     */
+    private fun restartIfFailed() {
+        if (player.playWhenReady && (player.playbackState == Player.STATE_IDLE || player.playerError != null)) player.prepare()
     }
     fun ended(): Boolean {
         if (!after || !player.playWhenReady) return false
@@ -99,12 +107,12 @@ internal class AlbumPlaybackQueue(
                     }
                 }
                 val pending = step
-                if (pending < 0 && player.hasPreviousMediaItem()) { step = 0; player.seekToPreviousMediaItem() }
+                if (pending < 0 && player.hasPreviousMediaItem()) { step = 0; player.seekToPreviousMediaItem(); restartIfFailed() }
                 val continuePlaying = advance && player.playWhenReady
                 if ((pending > 0 || continuePlaying) && player.hasNextMediaItem()) {
                     val resume = continuePlaying; advance = false; step = 0
                     player.seekToNextMediaItem()
-                    if (resume) { player.prepare(); player.play() }
+                    if (resume) { player.prepare(); player.play() } else restartIfFailed()
                 }
                 if (!after) {
                     advance = false; if (step > 0) step = 0

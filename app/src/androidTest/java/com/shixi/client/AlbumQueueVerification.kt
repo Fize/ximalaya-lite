@@ -113,12 +113,15 @@ class AlbumQueueVerification : Instrumentation() {
             val wave=ByteBuffer.allocate(44+pcm.size).order(ByteOrder.LITTLE_ENDIAN)
             wave.put("RIFF".toByteArray()).putInt(36+pcm.size).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(8000).putInt(16000).putShort(2).putShort(16).put("data".toByteArray()).putInt(pcm.size).put(pcm)
             val file=File(targetContext.cacheDir,"album-verification.wav");file.writeBytes(wave.array())
-            val fail=AtomicBoolean(false);var identity=0
+            val fail=AtomicBoolean(false);val failMedia=AtomicBoolean(false);var identity=0
             var hold:CountDownLatch?=null;var entered:CountDownLatch?=null
             val calls=java.util.Collections.synchronizedList(mutableListOf<Pair<Long,Int>>())
             fun rows(album:Long,page:Int)=if(page>3 || album==6L && page>1) emptyList() else (1..(if(page==3) 3 else 20)).map { n->Item(album*1000+(page-1)*20+n,"节目 ${(page-1)*20+n}",true,album,page=page) }
             main {
-                val source=ResolvingDataSource.Factory(DefaultDataSource.Factory(targetContext)) { it.withUri(android.net.Uri.fromFile(file)) }
+                val source=ResolvingDataSource.Factory(DefaultDataSource.Factory(targetContext)) {
+                    if(failMedia.get()) throw java.io.IOException("fixture media offline")
+                    it.withUri(android.net.Uri.fromFile(file))
+                }
                 engine=ExoPlayer.Builder(targetContext).setMediaSourceFactory(DefaultMediaSourceFactory(source)).build()
                 queue=AlbumPlaybackQueue(engine!!,scope,{identity},{album,page->
                     calls.add(album to page);entered?.countDown();hold?.await(5,TimeUnit.SECONDS)
@@ -198,6 +201,21 @@ class AlbumQueueVerification : Instrumentation() {
             waitFor("empty next page stops playback intent") {main {!queue!!.loading && !queue!!.after && !engine!!.playWhenReady} }
             main {check(PlaybackItems.item(engine!!.currentMediaItem!!)!!.id==6020L)}
             checks.add("exactly full last page plus empty following page ends paused without wrapping")
+            // A load error leaves the player IDLE; "next" must reload instead of showing the error again.
+            // The fixture audio is short, so playback may already be past the next episode when polled.
+            main { engine!!.setMediaItems(listOf(PlaybackItems.mediaItem(rows(7,1)[0])));queue!!.reset();queue!!.ensure() }
+            waitFor("album for failure case loaded") { main { queue!!.ready && !queue!!.loading } }
+            main { failMedia.set(true);engine!!.prepare();engine!!.play() }
+            waitFor("media failure leaves player idle") { main { engine!!.playerError!=null && engine!!.playbackState==Player.STATE_IDLE } }
+            // Measure from the episode that actually failed (the engine may already have moved on).
+            val failedAt = main { engine!!.currentMediaItemIndex }
+            main { failMedia.set(false);queue!!.move(1);check(engine!!.currentMediaItemIndex==failedAt+1) { "after move: idx=${engine!!.currentMediaItemIndex} failedAt=$failedAt" } }
+            runCatching { waitFor("next after failure reloads and plays") { main { engine!!.playerError==null && engine!!.isPlaying && engine!!.currentMediaItemIndex>failedAt } } }.onFailure {
+                val state = main { "id=${engine!!.currentMediaItem?.mediaId} state=${engine!!.playbackState} pwr=${engine!!.playWhenReady} err=${engine!!.playerError?.errorCodeName} count=${engine!!.mediaItemCount} idx=${engine!!.currentMediaItemIndex}" }
+                throw IllegalStateException("next after failure reloads and plays: $state", it)
+            }
+            main { engine!!.pause() }
+            checks.add("next after a playback error re-prepares and plays the new episode")
             result.putString("result","PASS")
         } catch(t:Throwable) { result.putString("result","FAIL");result.putString("failure",t.stackTraceToString()) }
         finally { main { queue?.close();engine?.release() };scope.cancel() }
