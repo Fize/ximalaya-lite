@@ -22,6 +22,8 @@ class AccountContentApi(private val context: Context,
     private val device = deviceId(context)
     /** Wall time (incl. deep sleep) of the last exchange on this client's pool. */
     @Volatile private var lastExchangeAt = 0L
+    /** [NetworkState.generation] at the last exchange; a change means pooled sockets belong to a gone network. */
+    @Volatile private var networkGeneration = NetworkState.generation
 
     /**
      * OkHttp ages idle connections with System.nanoTime, which stops during deep sleep: after an
@@ -32,7 +34,12 @@ class AccountContentApi(private val context: Context,
         val now = android.os.SystemClock.elapsedRealtime()
         val last = lastExchangeAt
         lastExchangeAt = now
-        if (last != 0L && now - last > STALE_IDLE_MS) {
+        val generation = NetworkState.generation
+        if (generation != networkGeneration) {
+            networkGeneration = generation
+            client.connectionPool.evictAll()
+            StartupTiming.mark("pool_evicted_network")
+        } else if (last != 0L && now - last > STALE_IDLE_MS) {
             client.connectionPool.evictAll()
             StartupTiming.mark("pool_evicted_idle")
         }
