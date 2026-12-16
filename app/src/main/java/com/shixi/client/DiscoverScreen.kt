@@ -16,7 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.shixi.protocol.AlbumBrief
-import com.shixi.protocol.CategoryNode
 import com.shixi.protocol.RadioStation
 
 private val discoverTabs = listOf("推荐", "分类", "广播", "榜单", "主播")
@@ -56,7 +55,7 @@ fun DiscoverScreen(
             tabStates.SaveableStateProvider(tab) {
                 when (tab) {
                     0 -> DiscoverRecommend(repo, onAlbum, onCategory, version)
-                    1 -> DiscoverCategory(repo) { node: CategoryNode -> onCategory(node.code) }
+                    1 -> DiscoverCategory(repo) { route -> onCategory(route.encode()) }
                     2 -> DiscoverBroadcast(repo, onPlayRadio, playingRadioId)
                     3 -> DiscoverRank(repo, onAlbum, onAnchor)
                     4 -> DiscoverAnchor(repo, onAnchor)

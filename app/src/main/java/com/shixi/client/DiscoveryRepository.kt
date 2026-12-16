@@ -6,14 +6,18 @@ import com.shixi.protocol.AlbumBrief
 import com.shixi.protocol.AlbumDetail
 import com.shixi.protocol.AnchorAlbums
 import com.shixi.protocol.AnchorProfile
-import com.shixi.protocol.CategoryGroup
 import com.shixi.protocol.CategoryPage
+import com.shixi.protocol.CategoryTab
+import com.shixi.protocol.CategoryTag
 import com.shixi.protocol.DiscoveryApi
 import com.shixi.protocol.RadioHome
 import com.shixi.protocol.RankCategory
 import com.shixi.protocol.RankGroup
 import com.shixi.protocol.RankPage
 import com.shixi.protocol.RecommendFeed
+import com.shixi.protocol.TagAlbumPage
+import com.shixi.protocol.TagFilter
+import com.shixi.protocol.TagSearchParams
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -142,13 +146,27 @@ class DiscoveryRepository internal constructor(
 
     // ---- categories ----
 
-    suspend fun categoryGroups(refresh: Boolean = false): List<CategoryGroup> =
-        cached("category-groups", CATEGORY_TREE_TTL, refresh) {
-            com.shixi.protocol.DiscoveryParsers.categoryGroups(
-                JSONObject(raw("category-breadcrumb", CATEGORY_TREE_TTL, refresh) { api.rawCategoryBreadcrumb() }),
-                JSONObject(raw("category-all", CATEGORY_TREE_TTL, refresh) { api.rawCategoryAll() }),
-            )
+    // The official 9.4.74 category tab: tabs → tag wall → tag page.
+
+    suspend fun categoryTabs(refresh: Boolean = false): List<CategoryTab> =
+        cached("category-tabs", CATEGORY_TREE_TTL, refresh) { api.categoryTabs() }
+
+    suspend fun categoryTabTags(tab: CategoryTab, refresh: Boolean = false): List<CategoryTag> =
+        if (tab.tags.isNotEmpty() && !refresh) {
+            tab.tags
+        } else {
+            cached("category-tab-tags:${tab.id}", CATEGORY_TREE_TTL, refresh) { api.categoryTabTags(tab) }
         }
+
+    suspend fun tagSearchParams(categoryId: Int, metaValueId: Long, metaTitle: String): TagSearchParams =
+        cached("tag-params:$categoryId|$metaValueId", CATEGORY_PAGE_TTL, false) {
+            api.tagSearchParams(categoryId, metaValueId, metaTitle)
+        }
+
+    suspend fun tagAlbums(categoryId: Int, tag: TagFilter?, sort: Int, paid: Int, finished: Int, page: Int): TagAlbumPage {
+        val key = "tag-albums:$categoryId|${tag?.metaId}|${tag?.path}|$sort|$paid|$finished|$page"
+        return cached(key, CATEGORY_PAGE_TTL, false) { api.tagAlbums(categoryId, tag, sort, paid, finished, page) }
+    }
 
     suspend fun categoryPage(code: String, refresh: Boolean = false): CategoryPage =
         cached("category-page:$code", CATEGORY_PAGE_TTL, refresh) { api.categoryPage(code) }

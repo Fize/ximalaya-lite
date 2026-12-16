@@ -64,6 +64,44 @@ data class CategoryPage(
     val page: Int = 1,
 )
 
+// ---- official 9.4.74 category tabs (CategoryListV2Fragment) ----
+
+/**
+ * A top-level category tab. [extraInfo] is the server's raw `extraInfo` object, echoed
+ * back verbatim when loading the tab's tag wall; [tags] is pre-filled only for the tab
+ * the server inlines (the first one).
+ */
+data class CategoryTab(
+    val id: Int,
+    val title: String,
+    val refId: Long,
+    val extraInfo: String,
+    val tags: List<CategoryTag> = emptyList(),
+)
+
+/** One cell of a tab's tag wall; [metaTitle] comes from its `msg_type=445` landing page. */
+data class CategoryTag(
+    val id: Long,
+    val categoryId: Int,
+    val title: String,
+    val subtitle: String = "",
+    val metaTitle: String = "",
+)
+
+/** A selectable tag on the tag page; [path] is the server's `title`, sent back as-is when searching. */
+data class TagFilter(val metaId: Long, val refId: Long, val label: String, val path: String)
+
+data class TagOption(val label: String, val value: Int)
+
+data class TagSearchParams(
+    val tags: List<TagFilter> = emptyList(),
+    val sorts: List<TagOption> = emptyList(),
+    val paid: List<TagOption> = emptyList(),
+    val finished: List<TagOption> = emptyList(),
+)
+
+data class TagAlbumPage(val albums: List<AlbumBrief>, val hasMore: Boolean)
+
 data class RankGroup(val code: String, val title: String)
 
 data class RankCategory(val title: String, val code: String, val rankId: Long)

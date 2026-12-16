@@ -214,6 +214,82 @@ object DiscoveryParsers {
     fun categoryAlbums(json: JSONObject): List<AlbumBrief> =
         json.optJSONObject("data")?.optJSONArray("albumBriefDetailInfos").objects().mapNotNull(::categoryAlbum).orEmpty()
 
+    // ---- official 9.4.74 category tabs ----
+
+    private fun categoryTag(row: JSONObject): CategoryTag? {
+        // id 0 is the wall's trailing 「全部」 cell: the same page with no tag pre-selected.
+        val id = row.optLong("id", -1)
+        val categoryId = row.optInt("categoryId")
+        val title = row.text("title")
+        if (id < 0 || categoryId <= 0 || title.isBlank()) return null
+        // iting://open?msg_type=445&categoryId=..&metaTitle=11564:采信标签,11565:网文&metaValueId=..
+        val metaTitle = row.text("landingPage").substringAfter("?", "").split('&')
+            .firstOrNull { it.startsWith("metaTitle=") }?.removePrefix("metaTitle=")
+            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }.orEmpty()
+        return CategoryTag(id, categoryId, title, row.text("subTitle"), metaTitle)
+    }
+
+    /** `queryCardList/all_category`: the `tagList` card's body is the tab list. */
+    fun categoryTabs(json: JSONObject): List<CategoryTab> {
+        val card = json.optJSONObject("data")?.optJSONArray("cards").objects()
+            .firstOrNull { it.text("cardType") == "tagList" } ?: return emptyList()
+        return card.optJSONArray("body").objects().mapNotNull { row ->
+            val id = row.optInt("id")
+            val title = row.text("title")
+            val extra = row.optJSONObject("extraInfo")
+            if (id <= 0 || title.isBlank() || extra == null) return@mapNotNull null
+            CategoryTab(id, title, row.optLong("refId"), extra.toString(), row.optJSONArray("subElements").objects().mapNotNull(::categoryTag))
+        }.distinctBy { it.id }
+    }
+
+    /** `cardTabChangeData/tagListByCategoryId`: `data.body` is the tag wall. */
+    fun categoryTabTags(json: JSONObject): List<CategoryTag> =
+        json.optJSONObject("data")?.optJSONArray("body").objects().mapNotNull(::categoryTag).distinctBy { it.id }
+
+    private fun options(array: JSONArray?): List<TagOption> = array.objects().mapNotNull { row ->
+        val label = row.text("k")
+        if (label.isBlank() || !row.has("v")) null else TagOption(label, row.optInt("v"))
+    }
+
+    fun tagSearchParams(json: JSONObject): TagSearchParams {
+        val data = json.optJSONObject("data") ?: return TagSearchParams()
+        return TagSearchParams(
+            tags = data.optJSONArray("hotTags").objects().mapNotNull { row ->
+                val metaId = row.optLong("id")
+                val path = row.text("title")
+                val label = row.text("summary").ifBlank { row.text("subTitle") }
+                if (metaId <= 0 || path.isBlank() || label.isBlank()) null else TagFilter(metaId, row.optLong("refId"), label, path)
+            },
+            sorts = options(data.optJSONArray("sortTypeKvs")),
+            paid = options(data.optJSONArray("paidTypeKvs")),
+            finished = options(data.optJSONArray("finishedTypeKvs")),
+        )
+    }
+
+    /** `mobile-category/v1/search`: album cards; `refId` is the album id. */
+    fun tagAlbums(json: JSONObject): TagAlbumPage {
+        val data = json.optJSONObject("data") ?: return TagAlbumPage(emptyList(), false)
+        val albums = data.optJSONArray("body").objects().mapNotNull { row ->
+            if (row.text("bizType") != "Album") return@mapNotNull null
+            val id = row.optLong("refId")
+            val title = row.text("title")
+            if (id <= 0 || title.isBlank()) return@mapNotNull null
+            val plays = row.optJSONObject("extraInfo")?.optJSONArray("showTags").objects()
+                .firstOrNull { it.text("type") == "count/play" }?.text("value")?.toLongOrNull()?.takeIf { it > 0 }
+            val paid = row.optJSONObject("status")?.optInt("isPaid", -1)?.takeIf { it >= 0 }?.let { it == 1 }
+            album(
+                id = id,
+                title = title,
+                rawCover = row.text("cover"),
+                anchorId = row.optJSONObject("anchor")?.optLong("uid") ?: 0,
+                plays = plays,
+                paid = paid,
+                subtitle = row.text("subTitle"),
+            )
+        }.distinctBy { it.albumId }
+        return TagAlbumPage(albums, data.optBoolean("hasMore"))
+    }
+
     fun rankGroups(json: JSONObject): List<RankGroup> =
         json.optJSONArray("data").objects().mapNotNull { row ->
             val code = row.text("clusterCode")
