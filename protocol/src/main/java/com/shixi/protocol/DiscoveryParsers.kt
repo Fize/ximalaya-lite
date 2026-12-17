@@ -460,8 +460,37 @@ object DiscoveryParsers {
             trackCount = tracks?.optInt("trackTotalCount")?.takeIf { it > 0 },
             paid = if (info.has("isPaid")) info.optBoolean("isPaid") else null,
             finished = if (info.has("isFinished")) info.optBoolean("isFinished") else null,
-            summary = info.text("shortIntro").ifBlank { info.text("richIntro") },
+            summary = info.text("shortIntro").ifBlank { htmlText(info.text("richIntro")) },
             updateDate = info.text("updateDate"),
+            // richIntro is cut off with "..."; detailRichIntro is the whole text the album page shows.
+            intro = htmlText(info.text("detailRichIntro").ifBlank { info.text("richIntro") }).ifBlank { info.text("shortIntro") },
+            tags = info.optJSONArray("tags")?.let { array -> (0 until array.length()).map { array.optString(it).trim() } }
+                .orEmpty().filter { it.isNotBlank() && it != "null" }.distinct(),
         )
+    }
+
+    private val BLOCK_END = Regex("(?i)<br\\s*/?>|</(p|div|li|h[1-6]|blockquote)>")
+    private val TAG = Regex("<[^>]*>")
+    private val ENTITY = Regex("&(#x?[0-9a-fA-F]+|[a-zA-Z]+);")
+    private val NAMED = mapOf("nbsp" to " ", "amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'", "#39" to "'")
+
+    /** The album intro is editor HTML (styled paragraphs, links, images); keep only its text and line breaks. */
+    fun htmlText(html: String): String {
+        if (html.isBlank()) return ""
+        val text = html.replace(BLOCK_END, "\n").replace(TAG, "").replace(ENTITY) { match ->
+            val name = match.groupValues[1]
+            NAMED[name] ?: when {
+                name.startsWith("#x") || name.startsWith("#X") -> name.drop(2).toIntOrNull(16)?.let { String(Character.toChars(it)) }
+                name.startsWith("#") -> name.drop(1).toIntOrNull()?.let { String(Character.toChars(it)) }
+                else -> null
+            } ?: match.value
+        }
+        return text.lines().map { it.replace('\u00A0', ' ').trim() }
+            .fold(mutableListOf<String>()) { lines, line ->
+                // Collapse runs of empty paragraphs into one blank line.
+                if (line.isNotEmpty() || lines.lastOrNull()?.isNotEmpty() == true) lines.add(line)
+                lines
+            }
+            .joinToString("\n").trim()
     }
 }

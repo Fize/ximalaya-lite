@@ -158,6 +158,9 @@ data class AlbumDetail(
     val finished: Boolean? = null,
     val summary: String = "",
     val updateDate: String = "",
+    /** The full introduction as plain text (paragraphs kept); `summary` is the server's truncated one-liner. */
+    val intro: String = "",
+    val tags: List<String> = emptyList(),
 )
 
 data class RadioStation(
