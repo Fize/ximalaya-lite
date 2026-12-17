@@ -8,8 +8,14 @@ enum class UpdateChannel(val key: String, val label: String) {
     STABLE("stable", "正式版"), BETA("beta", "测试版");
     companion object {
         fun of(key: String?): UpdateChannel? = entries.firstOrNull { it.key == key }
-        /** A fresh install follows the channel of the build that is running. */
-        fun defaultFor(versionName: String): UpdateChannel = if (versionName.contains("-beta")) BETA else STABLE
+        /**
+         * A fresh install follows the channel of the build that is running. Betas and release
+         * candidates (`-beta`, `-rc`) are pre-releases; must match release.yml's channel rule.
+         */
+        fun defaultFor(versionName: String): UpdateChannel =
+            if (PRE_RELEASE.containsMatchIn(versionName)) BETA else STABLE
+
+        private val PRE_RELEASE = Regex("-(beta|rc)", RegexOption.IGNORE_CASE)
     }
 }
 

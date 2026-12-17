@@ -90,6 +90,8 @@ class UpdatePolicyTest {
     @Test fun channelDefaultsFollowTheRunningBuild() {
         assertEquals(UpdateChannel.BETA, UpdateChannel.defaultFor("0.3.3-beta"))
         assertEquals(UpdateChannel.STABLE, UpdateChannel.defaultFor("0.3.2"))
+        assertEquals(UpdateChannel.BETA, UpdateChannel.defaultFor("0.3.3-rc1"))
+        assertEquals(UpdateChannel.BETA, UpdateChannel.defaultFor("0.3.3-RC.2"))
     }
 
     @Test fun parsesTheGithubReleaseFeed() {
