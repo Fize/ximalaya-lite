@@ -225,6 +225,16 @@ class DiscoveryParsersTest {
         assertTrue(detail.playCount!! > 0)
         assertTrue(detail.trackCount!! > 0)
         assertTrue(detail.cover.startsWith("https://"))
+        assertTrue(detail.intro.startsWith("《海贼：从扮演法海开始》海贼王番外"))
+        assertFalse(detail.intro.contains("<"))
+        assertTrue(detail.intro.length > detail.summary.length)
+    }
+
+    @Test
+    fun htmlTextKeepsParagraphsAndDecodesEntities() {
+        val html = "<p style=\"x\">第一段&nbsp;A&amp;B</p><p></p><p><br/></p><p>第二段<img src=\"a.jpg\"/>&#x4E2D;&#25991;</p>"
+        assertEquals("第一段 A&B\n\n第二段中文", DiscoveryParsers.htmlText(html))
+        assertEquals("", DiscoveryParsers.htmlText(""))
     }
 
     // ---- transport ----

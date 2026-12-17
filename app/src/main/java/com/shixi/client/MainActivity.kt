@@ -741,6 +741,8 @@ class MainActivity : ComponentActivity() {
                             }
                             RefreshContent(loading && albumEntries.isNotEmpty(), { if (!loading) album?.let { openAlbum(it, refresh = true) } }, Modifier.fillMaxSize()) {
                             var albumMeta by remember(album?.id) { mutableStateOf<com.shixi.protocol.AlbumDetail?>(null) }
+                            var showIntro by remember(album?.id) { mutableStateOf(false) }
+                            albumMeta?.takeIf { showIntro }?.let { meta -> AlbumIntroSheet(meta) { showIntro = false } }
                             LaunchedEffect(album?.id) {
                                 albumMeta = album?.id?.let { id -> runCatching { discovery.albumDetail(id) }.getOrNull() }
                             }
@@ -766,6 +768,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     }
+                                    albumMeta?.takeIf { it.intro.isNotBlank() }?.let { meta -> AlbumIntroPreview(meta.intro) { showIntro = true } }
                                     Spacer(Modifier.height(20.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text("节目", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
