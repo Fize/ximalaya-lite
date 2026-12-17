@@ -128,6 +128,8 @@ class MainActivity : ComponentActivity() {
                 val albumsByTab = rememberSaveable(saver = Saver(save = { HashMap(it) }, restore = { saved -> mutableStateMapOf<Int, Item>().apply { putAll(saved) } })) { mutableStateMapOf<Int, Item>() }
                 val tracksByTab = rememberSaveable(saver = Saver<androidx.compose.runtime.snapshots.SnapshotStateMap<Int, List<Item>>, HashMap<Int, ArrayList<Item>>>(save = { HashMap(it.mapValues { entry -> ArrayList(entry.value) }) }, restore = { saved -> mutableStateMapOf<Int, List<Item>>().apply { putAll(saved) } })) { mutableStateMapOf<Int, List<Item>>() }
                 val categoryByTab = rememberSaveable(saver = Saver(save = { HashMap(it) }, restore = { saved -> mutableStateMapOf<Int, String>().apply { putAll(saved) } })) { mutableStateMapOf<Int, String>() }
+                // Not saveable: after process death the category page simply reloads from page 1.
+                val discoverPages = remember { HashMap<Int, DiscoverPageMemory>() }
                 val anchorByTab = rememberSaveable(saver = Saver(save = { HashMap(it) }, restore = { saved -> mutableStateMapOf<Int, Long>().apply { putAll(saved) } })) { mutableStateMapOf<Int, Long>() }
                 val preferenceStore = remember { ContentPreferenceStore.get(this@MainActivity) }
                 var personalized by remember { mutableStateOf(preferenceStore.personalized) }
@@ -290,7 +292,7 @@ class MainActivity : ComponentActivity() {
                 fun openSearch() { cancelPlaybackIntent(); if (stack.lastOrNull() != "search-$tab") stack.add("search-$tab") }
                 androidx.activity.compose.BackHandler(enabled = stack.size > 1) { navigateBack() }
                 fun albumItem(brief: com.shixi.protocol.AlbumBrief): Item = Item(brief.albumId, brief.title, cover = brief.cover)
-                fun openDiscoverCategory(code: String) { if (code.isBlank()) return; categoryByTab[tab] = code; if (stack.lastOrNull() != "discover-category-$tab") stack.add("discover-category-$tab") }
+                fun openDiscoverCategory(code: String) { if (code.isBlank()) return; categoryByTab[tab] = code; discoverPages[tab]?.clear(); if (stack.lastOrNull() != "discover-category-$tab") stack.add("discover-category-$tab") }
                 fun openDiscoverAnchor(uid: Long) { if (uid <= 0) return; anchorByTab[tab] = uid; if (stack.lastOrNull() != "discover-anchor-$tab") stack.add("discover-anchor-$tab") }
                 fun playLiveMedia(radioId: Long, bitrate: Long, title: String, subtitle: String, cover: String) {
                     val player = controller
@@ -715,8 +717,9 @@ class MainActivity : ComponentActivity() {
                             // The category tab opens official tag pages; recommendation "more" links still carry a category code.
                             val target = categoryByTab[tab].orEmpty()
                             val tagRoute = TagRoute.decode(target)
-                            if (tagRoute != null) DiscoverTagPage(discovery, tagRoute, { openAlbum(albumItem(it)) }, ::navigateBack)
-                            else DiscoverCategoryPage(discovery, target, { openAlbum(albumItem(it)) }, ::navigateBack)
+                            val memory = discoverPages.getOrPut(tab) { DiscoverPageMemory() }
+                            if (tagRoute != null) DiscoverTagPage(discovery, tagRoute, { openAlbum(albumItem(it)) }, ::navigateBack, memory)
+                            else DiscoverCategoryPage(discovery, target, { openAlbum(albumItem(it)) }, ::navigateBack, memory)
                         }
                     } else if (key == "discover-anchor-$tab") {
                         Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {

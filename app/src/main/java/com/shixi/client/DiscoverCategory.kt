@@ -39,6 +39,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -253,6 +254,49 @@ private fun TagCell(tag: CategoryTag, onClick: () -> Unit) {
     }
 }
 
+/**
+ * Keeps a discover list page as it was while an album or the player covers it. The navigation entry
+ * leaves composition then, so plain `remember` state — the loaded pages, filters and the scroll
+ * position — would be rebuilt from page 1 on the way back. One instance lives per tab and is
+ * cleared whenever a different category opens there.
+ */
+class DiscoverPageMemory {
+    internal var tag: TagPageSnapshot? = null
+    internal var category: CategoryPageSnapshot? = null
+
+    fun clear() {
+        tag = null
+        category = null
+    }
+}
+
+internal class TagPageSnapshot(
+    val route: TagRoute,
+    val params: TagSearchParams,
+    val tag: TagFilter?,
+    val sort: Int,
+    val paid: Int,
+    val finished: Int,
+    val albums: List<AlbumBrief>,
+    val nextPage: Int,
+    val more: Boolean,
+    val index: Int,
+    val offset: Int,
+)
+
+internal class CategoryPageSnapshot(
+    val code: String,
+    val meta: CategoryPage,
+    val albums: List<AlbumBrief>,
+    val subCode: String?,
+    val sort: Int,
+    val metas: Map<Long, Long>,
+    val nextPage: Int,
+    val more: Boolean,
+    val index: Int,
+    val offset: Int,
+)
+
 // ---- tag page (official TagChannelContentFragmentV2 / ChannelCategoryMetadataFragmentV2) ----
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -262,18 +306,20 @@ fun DiscoverTagPage(
     route: TagRoute,
     onAlbum: (AlbumBrief) -> Unit,
     onBack: () -> Unit,
+    memory: DiscoverPageMemory = remember { DiscoverPageMemory() },
 ) {
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    var params by remember(route) { mutableStateOf<TagSearchParams?>(null) }
-    var tag by remember(route) { mutableStateOf<TagFilter?>(null) }
-    var sort by remember(route) { mutableIntStateOf(0) }
-    var paid by remember(route) { mutableIntStateOf(0) }
-    var finished by remember(route) { mutableIntStateOf(0) }
-    var albums by remember(route) { mutableStateOf<List<AlbumBrief>>(emptyList()) }
-    var nextPage by remember(route) { mutableIntStateOf(1) }
-    var more by remember(route) { mutableStateOf(false) }
-    var loading by remember(route) { mutableStateOf(true) }
+    val restored = remember(route) { memory.tag?.takeIf { it.route == route } }
+    val listState = rememberLazyListState(restored?.index ?: 0, restored?.offset ?: 0)
+    var params by remember(route) { mutableStateOf(restored?.params) }
+    var tag by remember(route) { mutableStateOf(restored?.tag) }
+    var sort by remember(route) { mutableIntStateOf(restored?.sort ?: 0) }
+    var paid by remember(route) { mutableIntStateOf(restored?.paid ?: 0) }
+    var finished by remember(route) { mutableIntStateOf(restored?.finished ?: 0) }
+    var albums by remember(route) { mutableStateOf(restored?.albums ?: emptyList()) }
+    var nextPage by remember(route) { mutableIntStateOf(restored?.nextPage ?: 1) }
+    var more by remember(route) { mutableStateOf(restored?.more ?: false) }
+    var loading by remember(route) { mutableStateOf(restored == null) }
     var appending by remember(route) { mutableStateOf(false) }
     var error by remember(route) { mutableStateOf("") }
     var showFilter by remember { mutableStateOf(false) }
@@ -312,7 +358,19 @@ fun DiscoverTagPage(
         }
     }
 
+    DisposableEffect(route) {
+        onDispose {
+            val value = params
+            memory.tag = if (value != null && albums.isNotEmpty()) {
+                TagPageSnapshot(route, value, tag, sort, paid, finished, albums, nextPage, more,
+                    listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            } else null
+        }
+    }
+
     LaunchedEffect(route, paramsAttempt) {
+        // Coming back from an album: the page is already as the user left it.
+        if (paramsAttempt == 0 && restored != null) return@LaunchedEffect
         error = ""
         loading = true
         try {
@@ -450,17 +508,19 @@ fun DiscoverCategoryPage(
     code: String,
     onAlbum: (AlbumBrief) -> Unit,
     onBack: () -> Unit,
+    memory: DiscoverPageMemory = remember { DiscoverPageMemory() },
 ) {
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
-    var meta by remember(code) { mutableStateOf<CategoryPage?>(null) }
-    var albums by remember(code) { mutableStateOf<List<AlbumBrief>>(emptyList()) }
-    var subCode by remember(code) { mutableStateOf<String?>(null) }
-    var sort by remember(code) { mutableIntStateOf(0) }
-    var metas by remember(code) { mutableStateOf<Map<Long, Long>>(emptyMap()) }
-    var nextPage by remember(code) { mutableIntStateOf(2) }
-    var more by remember(code) { mutableStateOf(false) }
-    var loading by remember(code) { mutableStateOf(true) }
+    val restored = remember(code) { memory.category?.takeIf { it.code == code } }
+    val listState = rememberLazyListState(restored?.index ?: 0, restored?.offset ?: 0)
+    var meta by remember(code) { mutableStateOf(restored?.meta) }
+    var albums by remember(code) { mutableStateOf(restored?.albums ?: emptyList()) }
+    var subCode by remember(code) { mutableStateOf(restored?.subCode) }
+    var sort by remember(code) { mutableIntStateOf(restored?.sort ?: 0) }
+    var metas by remember(code) { mutableStateOf(restored?.metas ?: emptyMap()) }
+    var nextPage by remember(code) { mutableIntStateOf(restored?.nextPage ?: 2) }
+    var more by remember(code) { mutableStateOf(restored?.more ?: false) }
+    var loading by remember(code) { mutableStateOf(restored == null) }
     var appending by remember(code) { mutableStateOf(false) }
     var error by remember(code) { mutableStateOf("") }
     var showFilter by remember { mutableStateOf(false) }
@@ -501,7 +561,18 @@ fun DiscoverCategoryPage(
     }
 
     var metaAttempt by remember(code) { mutableIntStateOf(0) }
+    DisposableEffect(code) {
+        onDispose {
+            val value = meta
+            memory.category = if (value != null && albums.isNotEmpty()) {
+                CategoryPageSnapshot(code, value, albums, subCode, sort, metas, nextPage, more,
+                    listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset)
+            } else null
+        }
+    }
+
     LaunchedEffect(code, metaAttempt) {
+        if (metaAttempt == 0 && restored != null) return@LaunchedEffect
         try {
             val page = repo.categoryPage(code)
             meta = page
