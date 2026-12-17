@@ -66,10 +66,7 @@ class WebLoginActivity : ComponentActivity() {
                 BackHandler { finish() }
                 Scaffold { padding ->
                     Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            SymbolButton(AppIcon.Back, "返回", onClick = { finish() })
-                            Text("扫一扫", style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
-                        }
+                        SubpageBar("扫一扫", { finish() })
                         if (state.stage == WebLoginStage.SCANNING) {
                             if (cameraGranted) {
                                 Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.Black), contentAlignment = Alignment.Center) {

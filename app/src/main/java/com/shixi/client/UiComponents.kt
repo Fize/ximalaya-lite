@@ -70,7 +70,7 @@ enum class AppIcon(val path: String) {
 }
 
 @Composable fun AppSymbol(icon: AppIcon, description: String? = null, modifier: Modifier = Modifier) {
-    Icon(icon.vector, description, modifier.size(20.dp))
+    Icon(icon.vector, description, modifier.size(24.dp))
 }
 @Composable fun SymbolButton(icon: AppIcon, label: String, enabled: Boolean = true, onClick: () -> Unit) {
     IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp)) { AppSymbol(icon, label) }
@@ -98,12 +98,23 @@ enum class AppIcon(val path: String) {
         supporting?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
+/** Material 3 top app bar title: 22sp regular, left aligned. */
+val TopBarTitle @Composable get() = MaterialTheme.typography.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Normal)
 @Composable fun PageHeading(title: String, onSettings: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, onScan: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = TopBarTitle)
         onSearch?.let { SymbolButton(AppIcon.Search, "搜索专辑", onClick = it) }
         onScan?.let { SymbolButton(AppIcon.Scan, "扫一扫", onClick = it) }
         onSettings?.let { SymbolButton(AppIcon.Settings, "设置", onClick = it) }
+    }
+}
+/** Material 3 small top app bar for pushed pages: back arrow, left aligned title, trailing actions. */
+@Composable fun SubpageBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier, backLabel: String = "返回", actions: @Composable RowScope.() -> Unit = {}) {
+    Row(modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        SymbolButton(AppIcon.Back, backLabel, onClick = onBack)
+        Spacer(Modifier.width(4.dp))
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = TopBarTitle, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        actions()
     }
 }
 @Composable fun AppNavigation(tab: Int, rail: Boolean, onSelect: (Int) -> Unit) {
@@ -112,9 +123,9 @@ enum class AppIcon(val path: String) {
     val c = MaterialTheme.colorScheme
     if (rail) NavigationRail(Modifier.width(96.dp).fillMaxHeight(), containerColor = c.surface) {
         Spacer(Modifier.height(24.dp))
-        titles.forEachIndexed { i, title -> NavigationRailItem(selected = tab == i, onClick = { onSelect(i) }, icon = { AppSymbol(icons[i]) }, label = { Text(title) }, colors = NavigationRailItemDefaults.colors(indicatorColor = c.surface, selectedIconColor = c.primary, selectedTextColor = c.primary)) }
-    } else NavigationBar(containerColor = c.surface, tonalElevation = 0.dp) {
-        titles.forEachIndexed { i, title -> NavigationBarItem(selected = tab == i, onClick = { onSelect(i) }, icon = { AppSymbol(icons[i]) }, label = { Text(title, style = MaterialTheme.typography.labelSmall) }, colors = NavigationBarItemDefaults.colors(indicatorColor = c.surface, selectedIconColor = c.primary, selectedTextColor = c.primary, unselectedIconColor = c.onSurfaceVariant, unselectedTextColor = c.onSurfaceVariant)) }
+        titles.forEachIndexed { i, title -> NavigationRailItem(selected = tab == i, onClick = { onSelect(i) }, icon = { AppSymbol(icons[i]) }, label = { Text(title) }, colors = NavigationRailItemDefaults.colors(indicatorColor = c.primaryContainer, selectedIconColor = c.onPrimaryContainer, selectedTextColor = c.onSurface, unselectedIconColor = c.onSurfaceVariant, unselectedTextColor = c.onSurfaceVariant)) }
+    } else NavigationBar(containerColor = c.surfaceContainer, tonalElevation = 0.dp) {
+        titles.forEachIndexed { i, title -> NavigationBarItem(selected = tab == i, onClick = { onSelect(i) }, icon = { AppSymbol(icons[i]) }, label = { Text(title, style = MaterialTheme.typography.labelMedium, fontWeight = if (tab == i) FontWeight.Medium else FontWeight.Normal) }, colors = NavigationBarItemDefaults.colors(indicatorColor = c.primaryContainer, selectedIconColor = c.onPrimaryContainer, selectedTextColor = c.onSurface, unselectedIconColor = c.onSurfaceVariant, unselectedTextColor = c.onSurfaceVariant)) }
     }
 }
 @Composable fun SectionHeading(title: String, onAll: (() -> Unit)? = null) {
@@ -342,7 +353,7 @@ fun speedText(speed: Float): String = java.math.BigDecimal.valueOf(speed.toDoubl
     val accountLabel = accountStatusText(account)
     RefreshContent(cloudVisible && cloud.refreshing, onSync, Modifier.fillMaxSize()) {
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
-            item { Row(verticalAlignment = Alignment.CenterVertically) { SymbolButton(AppIcon.Back, "返回", onClick = onBack); Text("设置", style = MaterialTheme.typography.headlineLarge) } }
+            item { SubpageBar("设置", onBack) }
             item { SettingsGroup("账号") {
                 SettingRow("账号与同步", accountLabel, AppIcon.Person, onClick = onAccount)
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)

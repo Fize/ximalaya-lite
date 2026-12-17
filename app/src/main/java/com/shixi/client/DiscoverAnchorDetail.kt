@@ -72,16 +72,7 @@ fun DiscoverAnchorDetail(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            SymbolButton(AppIcon.Back, "返回", onClick = onBack)
-            Text(
-                profile?.name?.takeIf { it.isNotBlank() } ?: "主播",
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+        SubpageBar(profile?.name?.takeIf { it.isNotBlank() } ?: "主播", onBack)
         when {
             loading && profile == null && albums == null -> SkeletonRows(5)
             profile == null && albums == null -> EmptyBlock("主播资料加载失败", error.ifBlank { "请检查网络后重试" }, actionLabel = "重试") { retry++ }
