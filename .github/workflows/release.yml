@@ -53,7 +53,8 @@ jobs:
           name=$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" <<<"$badging")
           min_sdk=$(sed -n "s/^minSdkVersion:'\([0-9]*\)'.*/\1/p" <<<"$badging")
           signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          case "$name" in *-beta*) channel=beta ;; *) channel=stable ;; esac
+          # Betas and release candidates are pre-releases; must match UpdateChannel.defaultFor.
+          case "$name" in *-beta*|*-rc*|*-RC*) channel=beta ;; *) channel=stable ;; esac
           test -n "$code" && test -n "$name" && test -n "$min_sdk" && test -n "$signer"
           # Publish the GitHub Release as a pre-release exactly when channel is beta; the app checks both agree.
           jq -n --argjson code "$code" --arg name "$name" --arg channel "$channel" --arg apk "$(basename "$apk")" \
