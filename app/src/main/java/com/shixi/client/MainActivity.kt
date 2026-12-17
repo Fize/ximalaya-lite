@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() { MediaController.releaseFuture(controllerFuture); super.onDestroy() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        UpdateWork.onAppStart(applicationContext)
         coil3.SingletonImageLoader.setSafe { context -> coil3.ImageLoader.Builder(context)
             .diskCache { coil3.disk.DiskCache.Builder().directory(context.cacheDir.resolve("covers").path.toPath()).maxSizeBytes(50L * 1024 * 1024).build() }.build() }
         val future = MediaController.Builder(this, SessionToken(this, ComponentName(this, PlaybackService::class.java))).buildAsync()
@@ -476,7 +477,18 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-                if (sheet != null && sheet != "queue" && sheet != "episodes" && sheet != "comments") ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                if (sheet == "update") ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+                    UpdateSheet(playing = controller?.playWhenReady == true) { sheet = null }
+                }
+                // A download finished in the background: offer it once per process, not mid-sheet.
+                val updateState by AppUpdater.state.collectAsState()
+                LaunchedEffect(updateState is UpdateState.Ready) {
+                    val ready = updateState as? UpdateState.Ready ?: return@LaunchedEffect
+                    if (AppUpdater.offeredInThisProcess || sheet == "update") return@LaunchedEffect
+                    AppUpdater.offeredInThisProcess = true
+                    if (snackbars.showSnackbar("新版本 ${ready.candidate.manifest.versionName} 已下载", actionLabel = "安装", withDismissAction = true) == SnackbarResult.ActionPerformed) sheet = "update"
+                }
+                if (sheet != null && sheet != "queue" && sheet != "episodes" && sheet != "comments" && sheet != "update") ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
                     Column(Modifier.fillMaxWidth().then(if (sheet == "sleep") Modifier.imePadding() else Modifier).heightIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
                         Text(when (sheet) { "speed" -> "播放速度"; "effect" -> "音效"; "sleep" -> "定时停止"; "skip" -> "略过片头片尾"; "more" -> "节目操作"; "album-actions" -> "专辑操作"; "episodes" -> "选集"; else -> "选集" }, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                         when (sheet) {
@@ -648,6 +660,7 @@ class MainActivity : ComponentActivity() {
                         SettingsScreen(accountState.status, playbackSpeed, storageReady && controller != null, cacheMessage, clearingCache, versionName,
                             ::navigateBack, ::openAccount, { sheet = "speed" }, { sheet = "sleep" }, ::clearCovers, cloudState, cloudVisible, { refreshLibrary() }, sleepLabel,
                             membership = membership, onMembership = { membershipAttempt++ },
+                            updates = if (AppUpdater.supported) ({ UpdateSettingsRows { sheet = "update" } }) else null,
                             personalized = personalized, personalizedAvailable = accountState.signedIn,
                             onPersonalized = { value ->
                                 preferenceStore.personalized = value
