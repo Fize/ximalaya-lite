@@ -66,10 +66,7 @@ class AccountActivity : ComponentActivity() {
                         return@Scaffold
                     }
                     Column(Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            SymbolButton(AppIcon.Back, "返回", onClick = { finish() })
-                            Text("账号与同步", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
-                        }
+                        SubpageBar("账号与同步", { finish() })
                         Text(if (state.signedIn && !state.busy) "已登录" else accountStatusText(state.status), style = MaterialTheme.typography.titleMedium)
                         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (!state.signedIn) {

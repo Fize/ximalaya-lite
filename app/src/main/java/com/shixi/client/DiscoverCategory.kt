@@ -344,15 +344,7 @@ fun DiscoverTagPage(
         (paid != (current.paid.firstOrNull()?.value ?: 0) || finished != (current.finished.firstOrNull()?.value ?: 0))
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            SymbolButton(AppIcon.Back, "返回", onClick = onBack)
-            Text(
-                route.title.ifBlank { "分类" },
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        SubpageBar(route.title.ifBlank { "分类" }, onBack) {
             val canFilter = current != null && (current.paid.size > 1 || current.finished.size > 1)
             TextButton(onClick = { showFilter = true }, enabled = canFilter) { Text(if (filtered) "筛选 ·" else "筛选") }
         }
@@ -538,15 +530,7 @@ fun DiscoverCategoryPage(
     }
 
     Column(Modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            SymbolButton(AppIcon.Back, "返回", onClick = onBack)
-            Text(
-                meta?.title?.takeIf { it.isNotBlank() } ?: "分类",
-                Modifier.weight(1f).semantics { heading() },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        SubpageBar(meta?.title?.takeIf { it.isNotBlank() } ?: "分类", onBack) {
             TextButton(onClick = { showFilter = true }, enabled = meta != null) { Text("筛选") }
         }
 
