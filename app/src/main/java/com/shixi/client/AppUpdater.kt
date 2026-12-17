@@ -40,6 +40,11 @@ sealed interface UpdateState {
     data class Failed(val message: String, val candidate: UpdateCandidate? = null) : UpdateState
 }
 
+private sealed interface Listing {
+    data object Unchanged : Listing
+    data class Body(val etag: String?, val text: String) : Listing
+}
+
 /** Thrown for faults worth retrying later (network, timeouts); everything else is final for this attempt. */
 class UpdateNetworkException(message: String, cause: Throwable? = null) : IOException(message, cause)
 
@@ -80,7 +85,7 @@ object AppUpdater {
     fun setChannel(context: Context, value: UpdateChannel) {
         if (value == channel(context)) return
         // A different channel invalidates the cached listing and any offer from the old channel.
-        prefs(context).edit().putString("channel", value.key).remove("etag").remove("candidate").remove("ignored").apply()
+        prefs(context).edit().putString("channel", value.key).remove("etag").remove("feedEtag").remove("candidate").remove("ignored").apply()
         clearDownloads(context)
         _state.value = UpdateState.Idle
         UpdateWork.checkNow(context)
@@ -132,30 +137,55 @@ object AppUpdater {
             val request = Request.Builder().url("${BuildConfig.UPDATE_API}?per_page=20")
                 .header("Accept", "application/vnd.github+json").header("User-Agent", "ximalaya-lite-updater")
                 .apply { prefs.getString("etag", null)?.let { header("If-None-Match", it) } }.build()
+            // Unauthenticated REST calls share 60/hour per IP; users behind a shared exit (NAT,
+            // proxies) can find it exhausted. The Atom feed on github.com does not count against it.
+            var feed = false
             val listing = withContext(Dispatchers.IO) {
-                http.newCall(request).execute().use { response ->
+                val api = http.newCall(request).execute().use { response ->
                     when {
-                        response.code == 304 -> null
-                        response.isSuccessful -> (response.header("ETag") to response.body.string())
-                        response.code == 403 || response.code == 429 || response.code >= 500 -> throw UpdateNetworkException("更新服务暂时不可用（${response.code}）")
+                        response.code == 304 -> Listing.Unchanged
+                        response.isSuccessful -> Listing.Body(response.header("ETag"), response.body.string())
+                        response.code == 429 || response.code == 403 && response.header("x-ratelimit-remaining") == "0" -> null
+                        response.code == 403 || response.code >= 500 -> throw UpdateNetworkException("更新服务暂时不可用（${response.code}）")
                         else -> throw IOException("检查更新失败（${response.code}）")
                     }
                 }
+                api ?: run {
+                    feed = true
+                    val feedRequest = Request.Builder().url(BuildConfig.UPDATE_FEED).header("User-Agent", "ximalaya-lite-updater")
+                        .apply { prefs.getString("feedEtag", null)?.let { header("If-None-Match", it) } }.build()
+                    try {
+                        http.newCall(feedRequest).execute().use { response ->
+                            when {
+                                response.code == 304 -> Listing.Unchanged
+                                response.isSuccessful -> Listing.Body(response.header("ETag"), response.body.string())
+                                else -> throw UpdateNetworkException("更新服务暂时不可用（${response.code}）")
+                            }
+                        }
+                    } catch (e: UpdateNetworkException) { throw e } catch (e: IOException) { throw UpdateNetworkException("网络错误", e) }
+                }
             }
             prefs.edit().putLong("lastCheck", System.currentTimeMillis()).apply()
-            if (listing == null) {
+            if (listing !is Listing.Body) {
                 // Nothing changed on GitHub since the last listing; keep what that one decided.
                 _state.value = when (previous) { is UpdateState.Checking, is UpdateState.Failed, UpdateState.Idle -> stateForStored(context) ?: UpdateState.UpToDate; else -> previous }
                 return (state.value as? UpdateState.Available)?.candidate ?: (state.value as? UpdateState.Ready)?.candidate
             }
-            val releases = UpdatePolicy.parseReleases(listing.second, allowHttp = BuildConfig.DEBUG && BuildConfig.UPDATE_API.startsWith("http://"))
-            val found = UpdatePolicy.eligible(releases, channel).mapNotNull { release ->
-                val text = fetchText(release.assets.getValue(UpdatePolicy.MANIFEST_ASSET)) ?: return@mapNotNull null
-                UpdatePolicy.parseManifest(text)?.let { release to it }
+            val found = if (!feed) {
+                val releases = UpdatePolicy.parseReleases(listing.text, allowHttp = BuildConfig.DEBUG && BuildConfig.UPDATE_API.startsWith("http://"))
+                UpdatePolicy.eligible(releases, channel).mapNotNull { release ->
+                    val text = fetchText(release.assets.getValue(UpdatePolicy.MANIFEST_ASSET)) ?: return@mapNotNull null
+                    UpdatePolicy.parseManifest(text)?.let { release to it }
+                }
+            } else {
+                UpdatePolicy.parseFeed(listing.text, BuildConfig.UPDATE_FEED.removeSuffix(".atom") + "/download").take(UpdatePolicy.FEED_LOOKUPS).mapNotNull { release ->
+                    val text = fetchText(release.assets.getValue(UpdatePolicy.MANIFEST_ASSET)) ?: return@mapNotNull null
+                    UpdatePolicy.parseManifest(text)?.let { UpdatePolicy.completeFeedRelease(release, it) to it }
+                }
             }
             val decision = UpdatePolicy.decide(found, channel, current, Build.VERSION.SDK_INT, prefs.getLong("ignored", 0))
             // Store the ETag only after the listing was fully evaluated, so a failed manifest fetch is retried.
-            listing.first?.let { prefs.edit().putString("etag", it).apply() }
+            listing.etag?.let { prefs.edit().putString(if (feed) "feedEtag" else "etag", it).apply() }
             when (decision) {
                 is UpdateDecision.Offer -> {
                     val stored = prefs.getString("candidate", null)?.let(UpdateCandidate::fromJson)

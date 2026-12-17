@@ -1,0 +1,390 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/Fize/ximalaya-lite/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/Fize/ximalaya-lite/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/Fize/ximalaya-lite/releases.atom"/>
+  <title>Release notes from ximalaya-lite</title>
+  <updated>2026-12-16T02:19:44Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.2</id>
+    <updated>2026-12-16T02:30:49Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.2"/>
+    <title>v0.3.2</title>
+    <content type="html">&lt;h2&gt;更新内容&lt;/h2&gt;
+&lt;p&gt;本版修复&lt;strong&gt;已播放的内容切到下一集时提示网络异常、怎么重试都不行，只能重启应用&lt;/strong&gt;的问题，并按官方客户端重做了「发现 → 分类」。&lt;/p&gt;
+&lt;p&gt;可直接覆盖安装 0.3.1（versionCode 16，签名不变）。&lt;/p&gt;
+&lt;h2&gt;播放与网络&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;修复出错后点「下一集」仍停在网络错误上的问题：切集时会自动重新加载，不再需要退出应用。&lt;/li&gt;
+&lt;li&gt;自动重连不再要求系统把网络标记为「已验证」。国内不少网络始终不会被标记，此前会一直等待、不再重试。&lt;/li&gt;
+&lt;li&gt;网络断开或切换（如 Wi‑Fi 与移动数据互切）后立即丢弃旧连接。此前网络恢复后的第一次加载可能卡在「正在加载」约 25 秒。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;发现 · 分类&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;与官方 9.4.74 结构一致：顶部可横滑的分类 Tab，每个 Tab 下是标签墙。&lt;/li&gt;
+&lt;li&gt;点标签进入标签页：热门标签切换、综合排序／播放最多／最新发布／口碑最高、付费与完结状态筛选、分页加载。&lt;/li&gt;
+&lt;li&gt;修复多个分类 Tab 点开后一直「加载中」不出内容的问题。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;仅 arm64-v8a，minSdk 26（Android 8.0 及以上）。&lt;/li&gt;
+&lt;li&gt;16KB 页设备（部分 Android 15+ 新机）无法加载 &lt;code&gt;libhisound&lt;/code&gt;，音效入口自动隐藏。&lt;/li&gt;
+&lt;li&gt;不支持离线下载；付费与会员内容仍需在官方 App 购买，本应用不提供任何购买入口。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;本项目为非官方应用。&lt;/p&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.1</id>
+    <updated>2026-12-14T10:28:10Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.1"/>
+    <title>v0.3.1</title>
+    <content type="html">&lt;h2&gt;更新内容&lt;/h2&gt;
+&lt;p&gt;本版在 0.3.0 的基础上修复&lt;strong&gt;扫码登录电脑端失败&lt;/strong&gt;，并包含 0.3.1-beta 的续播修复。&lt;/p&gt;
+&lt;p&gt;可直接覆盖安装 0.3.0 与 0.3.1-beta（versionCode 15，签名不变）。&lt;/p&gt;
+&lt;h2&gt;扫码登录&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;支持喜马拉雅&lt;strong&gt;电脑版客户端&lt;/strong&gt;和网页版的登录二维码。此前只接受网页版，扫电脑版会直接提示「未完成登录」。&lt;/li&gt;
+&lt;li&gt;确认登录的请求改为携带官方客户端完整的身份信息（Cookie 各字段与顺序、User-Agent、&lt;code&gt;impl&lt;/code&gt; 包名），服务端不再拒绝授权。&lt;/li&gt;
+&lt;li&gt;修复&lt;strong&gt;先播放音频、再扫码确认时应用会闪退回扫码页、电脑端毫无反应&lt;/strong&gt;的问题：设备标识的读取被移回独立进程，主进程不再加载会自毁进程的加密库。&lt;/li&gt;
+&lt;li&gt;确认页显示二维码来源（如「登录到：喜马拉雅电脑版」），便于核对二维码确实来自你正在使用的电脑。&lt;/li&gt;
+&lt;li&gt;服务端拒绝时给出具体原因（二维码过期、账号冻结、需先在官方 App 完成身份验证或手机号绑定确认等），并附带服务端返回码。&lt;/li&gt;
+&lt;li&gt;「已确认登录」与「未完成登录」两个结果页在短暂切出应用后仍然保留，不再被重置回扫码界面。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;同时包含 0.3.1-beta 与 0.3.0 的全部内容&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;冷启动点「继续播放」的网络重试与退避、休眠后连接不复用、断网期间的提示文案。&lt;/li&gt;
+&lt;li&gt;7 个本地音效包、续播与重连改进、官方评论表情、点赞修复。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;仅 arm64-v8a，minSdk 26（Android 8.0 及以上）。&lt;/li&gt;
+&lt;li&gt;16KB 页设备（部分 Android 15+ 新机）无法加载 &lt;code&gt;libhisound&lt;/code&gt;，音效入口自动隐藏。&lt;/li&gt;
+&lt;li&gt;扫码登录需本机已登录账号；登录状态变化或离开扫码页都会作废本次授权，需重新扫描。&lt;/li&gt;
+&lt;li&gt;不支持离线下载；付费与会员内容仍需在官方 App 购买，本应用不提供任何购买入口。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;本项目为非官方应用。&lt;/p&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.1-beta</id>
+    <updated>2026-12-11T07:46:00Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.1-beta"/>
+    <title>v0.3.1-beta</title>
+    <content type="html">&lt;h2&gt;预发布说明&lt;/h2&gt;
+&lt;p&gt;本版在 0.3.0 的基础上修复&lt;strong&gt;重新打开应用后点「继续播放」提示「连接失败，请检查网络后重试」&lt;/strong&gt;、且网络恢复后也不会开始播放的问题。&lt;/p&gt;
+&lt;p&gt;可直接覆盖安装 0.3.0（versionCode 14，签名不变）。&lt;/p&gt;
+&lt;h2&gt;继续播放修复&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;冷启动后点「继续播放」会先确认本集位置和收听权限。此前这一步只尝试一次：应用刚回到前台、网络尚未就绪，或复用了已被断开的旧连接时，会直接报错。现在先短暂等待网络就绪，网络类错误按退避自动重试（总时长 25 秒内）；无收听权限等明确结果仍立即提示，不会重试。&lt;/li&gt;
+&lt;li&gt;确认权限时取得的播放地址直接交给播放器使用（仅一次、同一单集、同一账号），不再重复请求播放信息；节目列表与播放器共用缓存。&lt;/li&gt;
+&lt;li&gt;手机深度休眠后，空闲超过 60 秒的连接不再复用；节目列表、专辑信息、播放跳转等请求与播放信息一样，慢请求会并行补发一次。&lt;/li&gt;
+&lt;li&gt;播放中断网时，自动重连期间提示「网络不稳定，正在重新连接…」或「网络不可用，恢复后将自动继续播放」，不再显示「暂时无法播放」；请求超时提示「连接超时，请重试」。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;同时包含 0.3.0 的全部内容&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;7 个本地音效包、续播与重连改进、官方评论表情、点赞修复。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;仅 arm64-v8a，minSdk 26。&lt;/li&gt;
+&lt;li&gt;16KB 页设备（部分 Android 15+ 新机）无法加载 &lt;code&gt;libhisound&lt;/code&gt;，音效入口自动隐藏。&lt;/li&gt;
+&lt;li&gt;长时间锁屏后再继续播放的场景尚待更多真机验证；如仍遇到问题，欢迎反馈。&lt;/li&gt;
+&lt;li&gt;不支持离线下载；付费与会员内容仍需在官方 App 购买，本应用不提供任何购买入口。&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.0</id>
+    <updated>2026-12-10T08:26:33Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.0"/>
+    <title>v0.3.0</title>
+    <content type="html">&lt;h2&gt;更新内容&lt;/h2&gt;
+&lt;h3&gt;音效&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;内置 7 个效果包（清澈人声、音量均衡、高频修复、快节奏、恐怖悬疑、智能降噪、人声独享），由本地 DSP 引擎（&lt;code&gt;libhisound&lt;/code&gt;）处理。&lt;/li&gt;
+&lt;li&gt;会员相关效果按账号权益在客户端置灰，会员与付费内容仍需官方账号权益；本应用不提供购买入口。&lt;/li&gt;
+&lt;li&gt;引擎无输出、输出全 0 或初始化失败时回退原始 PCM，并在面板显示具体原因；release 包保留 JNI 绑定。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;播放与续播&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;下一集地址提前预解析、自动重连退避重试、专辑列表缓存延长；慢请求不再挤掉后续请求预算。&lt;/li&gt;
+&lt;li&gt;无收听权限的节目不再无限重试。&lt;/li&gt;
+&lt;li&gt;修复关闭音效时首个音频 buffer 崩溃、重试后音效配置被清空的问题。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;评论与点赞&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;官方 113 张评论表情及映射，&lt;code&gt;[哈哈]&lt;/code&gt; 等标记渲染为官方图片。&lt;/li&gt;
+&lt;li&gt;修复点赞按钮一直显示「重试点赞」、按钮文字截断；状态查询连续失败两次后可直接点赞。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;安装&lt;/h2&gt;
+&lt;p&gt;支持 Android 8.0 及以上 arm64-v8a 设备，versionCode 13。可直接覆盖安装 v0.2.0 及 0.3.x beta，签名不变。0.3.x beta 已完成多机型验证。因声明按版本记忆，升级后首次登录会重新提示一次第三方客户端声明。&lt;/p&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;16KB 页设备（部分 Android 15+ 新机）无法加载 &lt;code&gt;libhisound&lt;/code&gt;，音效入口自动隐藏。&lt;/li&gt;
+&lt;li&gt;不支持离线下载。&lt;/li&gt;
+&lt;li&gt;表情仅使用官方 hdpi 一套图，高密度屏上放大显示。&lt;/li&gt;
+&lt;li&gt;播放开始瞬间可能有极轻的 AudioTrack 启动毛刺。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;本项目为非官方应用；充值、会员开通与付费内容购买需前往官方 App 完成。&lt;/p&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.6-beta</id>
+    <updated>2026-12-08T08:01:13Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.6-beta"/>
+    <title>v0.3.6-beta</title>
+    <content type="html">&lt;h2&gt;预发布说明&lt;/h2&gt;
+&lt;p&gt;本版在 0.3.5-beta 的基础上修复&lt;strong&gt;点赞按钮&lt;/strong&gt;：一直显示「重试点赞」、重试后文字显示不全的问题。&lt;/p&gt;
+&lt;p&gt;可直接覆盖安装 0.3.5-beta（versionCode 12，签名不变）。&lt;/p&gt;
+&lt;h2&gt;点赞修复&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;点赞状态解析与官方 &lt;strong&gt;9.4.74.3&lt;/strong&gt; 客户端一致：&lt;code&gt;mobile/track/relation&lt;/code&gt; 返回成功但缺少 &lt;code&gt;isLike&lt;/code&gt; 字段（或该单集的记录）时视为「未赞」，不再误判为查询失败。此前没赞过的单集会一直显示「重试点赞」。&lt;/li&gt;
+&lt;li&gt;只有请求本身失败时才显示「重试」；连续失败两次后仍可直接点赞（写入是幂等的）。&lt;/li&gt;
+&lt;li&gt;播放页操作栏按钮文字最多两个字（点赞 / 已赞 / 重试 / 稍候），不再被截断；完整状态（如「点赞（状态未知）」）通过无障碍描述提供给读屏。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;同时包含 0.3.5 及之前的内容&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;官方 113 张评论表情及映射。&lt;/li&gt;
+&lt;li&gt;release 包保留 &lt;code&gt;libhisound&lt;/code&gt; 的 JNI 绑定；音效无输出时回退原始 PCM 并显示原因。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;仅 arm64-v8a，minSdk 26。&lt;/li&gt;
+&lt;li&gt;16KB 页设备（部分 Android 15+ 新机）无法加载 &lt;code&gt;libhisound&lt;/code&gt;，音效入口自动隐藏。&lt;/li&gt;
+&lt;li&gt;不支持离线下载；付费与会员内容仍需在官方 App 购买，本应用不提供任何购买入口。&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.5-beta</id>
+    <updated>2026-12-08T03:08:57Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.5-beta"/>
+    <title>v0.3.5-beta</title>
+    <content type="html">&lt;h2&gt;预发布说明&lt;/h2&gt;
+&lt;p&gt;本版在 0.3.4-beta 的基础上补齐&lt;strong&gt;评论表情&lt;/strong&gt;：直接使用官方客户端的 113 张表情图和完整映射表，评论里的 &lt;code&gt;[哈哈]&lt;/code&gt;、&lt;code&gt;[神马]&lt;/code&gt; 会渲染成官方表情图片。&lt;/p&gt;
+&lt;p&gt;可直接覆盖安装 0.3.4-beta（versionCode 11，签名不变）。&lt;/p&gt;
+&lt;h2&gt;评论表情&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;从官方 &lt;strong&gt;9.4.74.3&lt;/strong&gt; 客户端提取：
+&lt;ul&gt;
+&lt;li&gt;&lt;code&gt;EmotionUtil&lt;/code&gt; 的两张 &lt;strong&gt;113 项&lt;/strong&gt;数组（&lt;code&gt;[呵呵]&lt;/code&gt;…&lt;code&gt;[撒花]&lt;/code&gt; 与 &lt;code&gt;d_*.webp&lt;/code&gt;…&lt;code&gt;w_*.webp&lt;/code&gt;）&lt;/li&gt;
+&lt;li&gt;&lt;code&gt;res/drawable-hdpi/&lt;/code&gt; 下 113 张 webp 原图，共 452 KB&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
+&lt;li&gt;评论正文按 &lt;code&gt;\[...\]&lt;/code&gt; 解析，命中映射时内联显示官方图片；未知 &lt;code&gt;[xxx]&lt;/code&gt; 保持原文字。&lt;/li&gt;
+&lt;li&gt;表情随文字基线内联，大小 1.2em，与官方客户端的 &lt;code&gt;ImageSpan&lt;/code&gt; 行为一致。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;同时包含 0.3.4 的修复&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;release 包保留 &lt;code&gt;libhisound&lt;/code&gt; 的 JNI 绑定，修复所有音效「未生效」。&lt;/li&gt;
+&lt;li&gt;AudioSink 强制 16-bit PCM，避免 float 导致引擎初始化失败。&lt;/li&gt;
+&lt;li&gt;音效无输出/全 0 时回退原始 PCM，并显示「引擎初始化失败 / 没有输出 / 没有变化」原因。&lt;/li&gt;
+&lt;li&gt;点赞状态查询连续失败两次后允许直接点赞，失败日志 &lt;code&gt;adb logcat -s SocialApi:W&lt;/code&gt;。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;仅 arm64-v8a，minSdk 26。&lt;/li&gt;
+&lt;li&gt;16KB 页设备（部分 Android 15+ 新机）无法加载 &lt;code&gt;libhisound&lt;/code&gt;，音效入口自动隐藏。&lt;/li&gt;
+&lt;li&gt;表情仅使用官方 hdpi 一套图，高密度屏上为放大显示。&lt;/li&gt;
+&lt;li&gt;不支持离线下载；付费与会员内容仍需在官方 App 购买，本应用不提供任何购买入口。&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.4-beta</id>
+    <updated>2026-12-08T02:28:13Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.4-beta"/>
+    <title>v0.3.4-beta</title>
+    <content type="html">&lt;h2&gt;预发布说明&lt;/h2&gt;
+&lt;p&gt;本版替代已撤回的 &lt;strong&gt;v0.3.3-beta&lt;/strong&gt;。0.3.3 的 release 包存在音效全量失效：R8 改名/裁剪了 &lt;code&gt;libhisound.so&lt;/code&gt; 依赖的 JNI 符号，&lt;code&gt;JNI_OnLoad&lt;/code&gt; 返回 &lt;code&gt;JNI_ERR&lt;/code&gt;，7 个效果包全部初始化失败。debug 包不混淆，所以此前模拟器测试没有复现。&lt;/p&gt;
+&lt;p&gt;可直接覆盖安装 0.3.2-beta / 0.3.3-beta（versionCode 10，签名不变）。&lt;/p&gt;
+&lt;h2&gt;音效&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;修复 release 包&lt;/strong&gt;：ProGuard 保留 &lt;code&gt;com.ximalaya.audalgs.hisound.**&lt;/code&gt; 的类、字段和 native 方法。&lt;/li&gt;
+&lt;li&gt;已在 &lt;strong&gt;CI 签名的 0.3.4 release APK&lt;/strong&gt; 上验证：
+&lt;ul&gt;
+&lt;li&gt;清澈人声（#2）→「音效·开」，无 &lt;code&gt;JNI_ERR&lt;/code&gt;，格式 &lt;code&gt;44100Hz/2ch/enc2&lt;/code&gt;&lt;/li&gt;
+&lt;li&gt;智能降噪（#5，含模型）→「音效·开」，无初始化失败&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
+&lt;li&gt;AudioSink 强制 16-bit PCM：float 输出会把 32-bit 样本误标为 &lt;code&gt;f16&lt;/code&gt;，导致引擎初始化失败。&lt;/li&gt;
+&lt;li&gt;面板按原因提示：「音效引擎初始化失败」/「该音效没有输出」/「该音效对当前节目没有产生变化」。&lt;/li&gt;
+&lt;li&gt;「高频修复」在 44.1k 立体声下本来没有变化（HiBWE 面向 14k 输入），显示「没有产生变化」属预期。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;点赞&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;状态查询连续失败两次后，按钮变为「点赞（状态未知）」，允许直接提交幂等的 &lt;code&gt;favorite=true&lt;/code&gt;，不再永远卡在「重试点赞」。&lt;/li&gt;
+&lt;li&gt;状态查询/写入失败会打印 &lt;code&gt;adb logcat -s SocialApi:W&lt;/code&gt;，包含 HTTP code、&lt;code&gt;ret&lt;/code&gt;、&lt;code&gt;msg&lt;/code&gt; 和响应体。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;仅 arm64-v8a，minSdk 26。&lt;/li&gt;
+&lt;li&gt;16KB 页设备（部分 Android 15+ 新机）无法加载 &lt;code&gt;libhisound&lt;/code&gt;，音效入口自动隐藏。&lt;/li&gt;
+&lt;li&gt;不支持离线下载；付费与会员内容仍需在官方 App 购买，本应用不提供任何购买入口。&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.2-beta</id>
+    <updated>2026-12-07T10:39:04Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.2-beta"/>
+    <title>v0.3.2-beta</title>
+    <content type="html">&lt;h2&gt;预发布说明&lt;/h2&gt;
+&lt;p&gt;本版替代已撤回的 &lt;strong&gt;v0.3.1-beta&lt;/strong&gt;。0.3.1-beta 存在音频输出缺陷：音效处理器的空输入缓冲区没有正确清空，AudioSink 会把残留内存当作 PCM 播放——模拟器上表现为持续刺耳杂音，部分真机上表现为完全无声。请升级到本版。&lt;/p&gt;
+&lt;p&gt;可直接覆盖安装 0.3.0-beta / 0.3.1-beta（versionCode 8，签名不变）。&lt;/p&gt;
+&lt;h2&gt;修复&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;修复音效处理器空输入缓冲区未 &lt;code&gt;flip()&lt;/code&gt;：模拟器持续杂音、部分真机无声的根因。&lt;/li&gt;
+&lt;li&gt;引擎初始化失败、当前 buffer 返回 0 帧、或输出全 0 且本次选择以来从未产出非零帧时，&lt;strong&gt;回退原始 PCM&lt;/strong&gt;，保证不静音。&lt;/li&gt;
+&lt;li&gt;引擎输出与输入逐字节相同（例如「高频修复」在 44.1k 立体声下）时保留原始音频，并标记为未生效。&lt;/li&gt;
+&lt;li&gt;播放器按钮显示「音效·未生效」；面板顶部提示「当前节目未检测到该音效的效果，已回退原始音频」，选中项追加「（未生效）」。&lt;/li&gt;
+&lt;li&gt;回归断言：空输入 → 0 字节；未选音效 → 逐字节透传；AGC 对纯音回退、对语音生效。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;音效包验证（7 个全部跑过）&lt;/h2&gt;
+&lt;table&gt;
+&lt;thead&gt;
+&lt;tr&gt;
+&lt;th&gt;音效&lt;/th&gt;
+&lt;th&gt;结果&lt;/th&gt;
+&lt;/tr&gt;
+&lt;/thead&gt;
+&lt;tbody&gt;
+&lt;tr&gt;
+&lt;td&gt;清澈人声&lt;/td&gt;
+&lt;td&gt;语音上生效&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;音量均衡&lt;/td&gt;
+&lt;td&gt;语音上生效；纯音/静音下引擎不出帧，回退原始音频并标记&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;智能降噪&lt;/td&gt;
+&lt;td&gt;生效&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;恐怖悬疑&lt;/td&gt;
+&lt;td&gt;生效&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;人声独享&lt;/td&gt;
+&lt;td&gt;生效（非人声段落接近静音属正常）&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;快节奏&lt;/td&gt;
+&lt;td&gt;生效（时间伸缩，输出变长）&lt;/td&gt;
+&lt;/tr&gt;
+&lt;tr&gt;
+&lt;td&gt;高频修复&lt;/td&gt;
+&lt;td&gt;面向 14k 低采样率输入；44.1k 立体声下无变化，保留原始音频并标记&lt;/td&gt;
+&lt;/tr&gt;
+&lt;/tbody&gt;
+&lt;/table&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;仅 arm64-v8a，minSdk 26。&lt;/li&gt;
+&lt;li&gt;16KB 页设备（部分 Android 15+ 新机）无法加载 &lt;code&gt;libhisound&lt;/code&gt;，音效入口自动隐藏。&lt;/li&gt;
+&lt;li&gt;不支持离线下载；付费与会员内容仍需在官方 App 购买，本应用不提供任何购买入口。&lt;/li&gt;
+&lt;li&gt;播放开始瞬间可能有极轻的 AudioTrack 启动毛刺，属正常现象。&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.3.0-beta</id>
+    <updated>2026-12-07T06:21:56Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.3.0-beta"/>
+    <title>v0.3.0-beta</title>
+    <content type="html">&lt;h2&gt;预发布说明&lt;/h2&gt;
+&lt;p&gt;本版是 0.3.0 的预发布（beta）：音效是新增能力，自动续播的重试与预加载机制也刚改动，希望多机型验证后再转正式版。&lt;/p&gt;
+&lt;h2&gt;更新内容&lt;/h2&gt;
+&lt;h3&gt;音效&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;接入服务端音效：内置清澈人声、音量均衡、高频修复、快节奏、恐怖悬疑、智能降噪、人声独享 7 个效果包，由本地 DSP 引擎（&lt;code&gt;libhisound&lt;/code&gt;）处理。&lt;/li&gt;
+&lt;li&gt;是否可用完全由服务端 &lt;code&gt;isNeedVip&lt;/code&gt; / &lt;code&gt;isAuthorized&lt;/code&gt; 决定，客户端不自行放行；未登录只显示免费项。&lt;/li&gt;
+&lt;li&gt;引擎为 4KB 页对齐，16KB 页设备（部分 Android 15+ 新机）无法加载，此时音效入口自动隐藏。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;修复与优化&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;修复「一集播完后自动播放下一集容易遇到网络错误、需要重启或等一会才恢复」：
+&lt;ul&gt;
+&lt;li&gt;下一集地址提前 30 秒预解析（每 60 秒刷新一次），自动续播不再依赖切换瞬间的网络请求。&lt;/li&gt;
+&lt;li&gt;自动重连改为 60 秒窗口内 1 / 2 / 4 / 8 / 15 秒退避重试，网络恢复后自动继续，无需手动点击。&lt;/li&gt;
+&lt;li&gt;专辑列表缓存 30 秒 → 10 分钟；播放列表里已经有下一集时不再请求专辑页。&lt;/li&gt;
+&lt;li&gt;元数据请求改为每请求 12 秒、整个操作 30 秒上限，慢请求不再挤掉后续请求的预算。&lt;/li&gt;
+&lt;li&gt;无收听权限的节目不再无限重试，直接提示并停止。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;/li&gt;
+&lt;li&gt;修复关闭音效时播放第一个音频 buffer 即崩溃（Unexpected runtime error）的问题。&lt;/li&gt;
+&lt;li&gt;修复播放错误后重试时音效配置被清空、必须重启 App 的问题。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h2&gt;已知限制&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;仅 arm64-v8a，minSdk 26。&lt;/li&gt;
+&lt;li&gt;不支持离线下载；付费与会员内容仍需在官方 App 购买，本应用不提供任何购买入口。&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/1459867246/v0.2.0</id>
+    <updated>2026-11-26T11:12:51Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/Fize/ximalaya-lite/releases/tag/v0.2.0"/>
+    <title>v0.2.0</title>
+    <content type="html">&lt;h2&gt;更新内容&lt;/h2&gt;
+&lt;h3&gt;发现页&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;发现页重做为五个频道：推荐、分类、广播、榜单、主播，任意内容均可直接进入播放。&lt;/li&gt;
+&lt;li&gt;推荐：分类卡片 + 猜你喜欢，卡片展示主播、播放量与集数，支持「换一换」。&lt;/li&gt;
+&lt;li&gt;分类：完整分类与二级子类，支持综合 / 最近更新 / 最多播放排序，以及节目形式、主播、年代、是否完本、是否付费筛选与翻页。&lt;/li&gt;
+&lt;li&gt;榜单：热播、新品、畅销、口碑、主播势力、国学 6 个榜单，支持切换类目。&lt;/li&gt;
+&lt;li&gt;主播：6 个主播榜；主播详情展示资料与专辑（接口最多返回 15 张，页面会注明总数）。&lt;/li&gt;
+&lt;li&gt;广播：电台与直播间均可直接播放；直播状态隐藏进度条与倍速，不写入收听历史。&lt;/li&gt;
+&lt;li&gt;专辑页补充主播、播放量、简介与主播放按钮。&lt;/li&gt;
+&lt;li&gt;发现页不包含任何广告位。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;登录与设置&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;手机号登录前展示第三方客户端声明：非官方关系、账号与内容规则、隐私与数据说明；需勾选同意后才能获取验证码。&lt;/li&gt;
+&lt;li&gt;声明按版本记住，本次升级后会重新提示一次；登录页底部可随时回看。&lt;/li&gt;
+&lt;li&gt;设置新增「个性化推荐」开关：默认开启（登录后生效），关闭后使用匿名请求的通用热门内容。&lt;/li&gt;
+&lt;li&gt;设置新增「会员有效期」显示。&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;修复与优化&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;修复电台 / 直播间 HLS 播放缺少解码组件的问题。&lt;/li&gt;
+&lt;li&gt;修复从电台切换到直播间时误暂停当前音频的问题。&lt;/li&gt;
+&lt;li&gt;修复筛选面板内容过长导致「应用 / 重置」按钮不可达的问题。&lt;/li&gt;
+&lt;li&gt;发现页五个频道改为等分 Tab，修复「主播」被挤出屏幕的问题。&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>Fize</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/17003518?s=60&amp;v=4"/>
+  </entry>
+</feed>

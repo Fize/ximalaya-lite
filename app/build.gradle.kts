@@ -18,7 +18,9 @@ android { namespace = "com.shixi.client"; compileSdk = 37
     // In-app updates read GitHub Releases. Debug builds carry a debug key, so they never pull
     // distribution APKs unless a local test opts in with -Pshixi.updates=true.
     val updateApi = providers.gradleProperty("shixi.updateApi").getOrElse("https://api.github.com/repos/Fize/ximalaya-lite/releases")
-    defaultConfig { buildConfigField("String", "UPDATE_API", "\"$updateApi\"") }
+    // Fallback listing when the REST API is rate limited; assets resolve under "<feed minus .atom>/download/<tag>/".
+    val updateFeed = providers.gradleProperty("shixi.updateFeed").getOrElse("https://github.com/Fize/ximalaya-lite/releases.atom")
+    defaultConfig { buildConfigField("String", "UPDATE_API", "\"$updateApi\""); buildConfigField("String", "UPDATE_FEED", "\"$updateFeed\"") }
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     buildTypes {

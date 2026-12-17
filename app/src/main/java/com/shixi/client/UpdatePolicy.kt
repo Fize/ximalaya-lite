@@ -110,6 +110,42 @@ object UpdatePolicy {
         }
     }
 
+    /** Feed entries carry no pre-release flag, so the fallback reads a few more manifests. */
+    const val FEED_LOOKUPS = 6
+
+    /**
+     * Parses `releases.atom`, the fallback when the REST API is rate limited (it does not count
+     * against the 60 requests/hour quota). Asset URLs follow `<downloadBase>/<tag>/<file>`; the
+     * pre-release flag is unknown here and is taken from each manifest's channel instead.
+     */
+    fun parseFeed(xml: String, downloadBase: String): List<ReleaseInfo> =
+        Regex("<entry>(.*?)</entry>", RegexOption.DOT_MATCHES_ALL).findAll(xml).mapNotNull { m ->
+            val entry = m.groupValues[1]
+            val link = Regex("<link[^>]*href=\"([^\"]+)\"").find(entry)?.groupValues?.get(1) ?: return@mapNotNull null
+            val tag = java.net.URLDecoder.decode(link.substringAfter("/releases/tag/", ""), "UTF-8").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val title = Regex("<title>(.*?)</title>", RegexOption.DOT_MATCHES_ALL).find(entry)?.groupValues?.get(1)?.let(::unescape).orEmpty()
+            val content = Regex("<content[^>]*>(.*?)</content>", RegexOption.DOT_MATCHES_ALL).find(entry)?.groupValues?.get(1).orEmpty()
+            val base = "${downloadBase.trimEnd('/')}/${java.net.URLEncoder.encode(tag, "UTF-8")}"
+            ReleaseInfo(tag, title, htmlToText(unescape(content)), false, false, link,
+                mapOf(MANIFEST_ASSET to "$base/$MANIFEST_ASSET", SUMS_ASSET to "$base/$SUMS_ASSET"))
+        }.toList()
+
+    /** Completes a feed release once its manifest is known: channel decides pre-release, and the APK URL is derived. */
+    fun completeFeedRelease(release: ReleaseInfo, manifest: UpdateManifest): ReleaseInfo = release.copy(
+        prerelease = manifest.channel == UpdateChannel.BETA,
+        assets = release.assets + (manifest.apk to release.assets.getValue(MANIFEST_ASSET).substringBeforeLast('/') + "/" + manifest.apk))
+
+    private fun unescape(text: String): String = text.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+        .replace("&#39;", "'").replace("&apos;", "'").replace("&amp;", "&")
+
+    /** Release notes as plain lines: headings and paragraphs on their own line, list items as "- ". */
+    internal fun htmlToText(html: String): String = html
+        .replace(Regex("(?i)<li[^>]*>"), "- ")
+        .replace(Regex("(?i)<br\\s*/?>|</(p|li|h[1-6]|ul|ol|div)>"), "\n")
+        .replace(Regex("<[^>]+>"), "")
+        .let(::unescape)
+        .lines().map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
+
     /** Reads the digest for [apk] from a `sha256sum` listing. */
     fun sumFor(sums: String, apk: String): String? = sums.lineSequence()
         .map { it.trim().split(Regex("\\s+"), limit = 2) }
