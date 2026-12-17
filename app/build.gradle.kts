@@ -14,10 +14,17 @@ android { namespace = "com.shixi.client"; compileSdk = 37
         }
         buildTypes.getByName("release").signingConfig = signingConfigs.getByName("distribution")
     }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
+    // In-app updates read GitHub Releases. Debug builds carry a debug key, so they never pull
+    // distribution APKs unless a local test opts in with -Pshixi.updates=true.
+    val updateApi = providers.gradleProperty("shixi.updateApi").getOrElse("https://api.github.com/repos/Fize/ximalaya-lite/releases")
+    defaultConfig { buildConfigField("String", "UPDATE_API", "\"$updateApi\"") }
     packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    buildTypes { release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro") } }
+    buildTypes {
+        release { isMinifyEnabled = true; proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"); buildConfigField("boolean", "UPDATES_ENABLED", "true") }
+        debug { buildConfigField("boolean", "UPDATES_ENABLED", providers.gradleProperty("shixi.updates").getOrElse("false")) }
+    }
 }
 dependencies {
     implementation("androidx.room:room-runtime:2.8.5")
@@ -42,7 +49,9 @@ dependencies {
     implementation("androidx.media3:media3-datasource-okhttp:1.10.1")
     implementation("androidx.media3:media3-session:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("androidx.work:work-runtime-ktx:2.11.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
