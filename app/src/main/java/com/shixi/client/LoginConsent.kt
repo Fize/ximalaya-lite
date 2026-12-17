@@ -54,14 +54,7 @@ fun LoginConsentScreen(required: Boolean, onAccept: () -> Unit, onExit: () -> Un
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            SymbolButton(AppIcon.Back, if (required) "不同意并返回" else "返回", onClick = onExit)
-            Text(
-                if (required) "登录前请阅读" else "登录声明",
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.headlineSmall,
-            )
-        }
+        SubpageBar(if (required) "登录前请阅读" else "登录声明", onExit, backLabel = if (required) "不同意并返回" else "返回")
         Text(
             "使用喜马拉雅账号登录前，请确认以下内容。",
             style = MaterialTheme.typography.bodyMedium,

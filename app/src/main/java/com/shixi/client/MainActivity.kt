@@ -7,13 +7,20 @@ import android.content.ComponentName
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -428,6 +435,29 @@ class MainActivity : ComponentActivity() {
                         } finally { if (intent == playbackIntentGeneration) pendingTrackId = null }
                     }
                 }
+                /** The album's own Play resumes its latest listened episode, like the official client. */
+                fun playAlbum() {
+                    val target = album ?: return
+                    val last = effectiveLocal.history.filter { it.albumId == target.id }.maxByOrNull { it.updatedAt }
+                    if (last == null) { albumEntries.firstOrNull()?.let { startTrack(it) }; return }
+                    albumEntries.firstOrNull { it.id == last.id }?.let { playTrack(it, last); return }
+                    // The episode is beyond the loaded pages: cloud rows know their album, so locate the real page.
+                    cloudState.history.firstOrNull { it.id == last.id && it.albumId == last.albumId }?.let { playCloudHistory(it); return }
+                    playTrack(last.item(), last)
+                }
+                /** Opens the playing episode's album above the player; Back restores the player and the album page under it. */
+                fun openPlayingAlbum() {
+                    val track = currentTrack ?: return
+                    val target = playerAlbum.value ?: knownAlbums[track.albumId] ?: Item(track.albumId, "", cover = track.cover)
+                    sheet = null
+                    if (stack.lastOrNull() == "player-$tab" && stack.getOrNull(stack.lastIndex - 1) in setOf("album-$tab", "playing-album-$tab") && album?.id == target.id) { navigateBack(); return }
+                    val scroll = albumScrolls[tab]
+                    albumReturns[tab] = AlbumReturnState(album, ArrayList(albumEntries), trackPage, moreTracks, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset, reversed)
+                    stack.add("playing-album-$tab")
+                    scope.launch { scroll.scrollToItem(0) }
+                    moreTracks = false; trackPage = 1; reversed = false
+                    openAlbum(target)
+                }
                 fun refreshLibrary() {
                     if (cloudVisible) {
                         cloudSync.sync()
@@ -540,15 +570,15 @@ class MainActivity : ComponentActivity() {
                 if (wide && !showPlayer) AppNavigation(tab, true, ::switchTab)
                 Scaffold(modifier = Modifier.weight(1f), snackbarHost = { SnackbarHost(snackbars) }, bottomBar = {
                     Column {
-                        if (storageReady && (currentTrack != null || liveItem != null) && !showPlayer) Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+                        if (storageReady && (currentTrack != null || liveItem != null) && !showPlayer) Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
                             Column {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
-                            Row(Modifier.fillMaxWidth().clickable(onClickLabel = "打开播放器") { openPlayer() }.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CoverArtwork(currentTrack?.cover ?: liveItem?.mediaMetadata?.artworkUri?.toString(), Modifier.size(40.dp))
-                                Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Medium); Text(playbackState, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                            Row(Modifier.fillMaxWidth().clickable(onClickLabel = "打开播放器") { openPlayer() }.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                CoverArtwork(currentTrack?.cover ?: liveItem?.mediaMetadata?.artworkUri?.toString(), Modifier.size(44.dp), RoundedCornerShape(8.dp))
+                                Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium); Text(playbackState, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 SymbolButton(if (controller?.playWhenReady == true) AppIcon.Pause else AppIcon.Play, if (controller?.playWhenReady == true) "暂停" else "播放") { togglePlayback() }
                                 if (liveItem == null) SymbolButton(AppIcon.Queue, "选集") { sheet = "queue" }
                             }
+                            if (liveItem == null && duration > 0f) LinearProgressIndicator(progress = { (position / duration).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(3.dp), gapSize = 0.dp, drawStopIndicator = {})
                             }
                         }
                         if (!showPlayer && !wide) AppNavigation(tab, false, ::switchTab)
@@ -557,11 +587,11 @@ class MainActivity : ComponentActivity() {
                     pageState.SaveableStateProvider("tab-$tab") {
                     androidx.compose.runtime.key(tab) {
                     NavDisplay(backStack = stack, onBack = { navigateBack() },
-                        // All destinations switch atomically with their surrounding bars. A partial
-                        // slide would resize the page while the player bar changes height.
-                        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                        popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
-                        predictivePopTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+                        // Material shared-axis X. The outgoing page fades out within 90ms, before the
+                        // bottom bar (mini player, navigation) changes height around the player.
+                        transitionSpec = { sharedAxisX(forward = true) },
+                        popTransitionSpec = { sharedAxisX(forward = false) },
+                        predictivePopTransitionSpec = { sharedAxisX(forward = false) },
                         entryProvider = { key -> NavEntry(key) {
                     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     if (key == "player-$tab") {
@@ -570,15 +600,24 @@ class MainActivity : ComponentActivity() {
                         // capturing an outer composition's one-time value in its content lambda.
                         val shownPosition = draggingPosition ?: pendingSeek?.takeIf { it.first == currentTrack?.id && it.second == currentTrack?.albumId }?.third?.toFloat() ?: position
                         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            // Drag handle: swiping down on the header or the cover collapses the player.
+                            val collapse by rememberUpdatedState { navigateBack() }
+                            Column(Modifier.fillMaxWidth().pointerInput(Unit) {
+                                var dragged = 0f
+                                detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = { if (dragged > 96.dp.toPx()) collapse() }) { change, amount -> change.consume(); dragged += amount }
+                            }, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.padding(top = 8.dp).size(width = 32.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
                             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                                 SymbolButton(AppIcon.Down, "收起", onClick = ::navigateBack)
                                 Text(if (controller?.playWhenReady == true) playbackState else "已暂停", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.width(48.dp))
                             }
-                            Spacer(Modifier.height(20.dp)); CoverArtwork(liveItem?.mediaMetadata?.artworkUri?.toString() ?: playerAlbum.value?.cover?.ifBlank { currentTrack?.cover.orEmpty() } ?: currentTrack?.cover.orEmpty(), Modifier.width(240.dp).height(240.dp)); Spacer(Modifier.height(28.dp))
+                            Spacer(Modifier.height(20.dp)); CoverArtwork(liveItem?.mediaMetadata?.artworkUri?.toString() ?: playerAlbum.value?.cover?.ifBlank { currentTrack?.cover.orEmpty() } ?: currentTrack?.cover.orEmpty(), Modifier.width(240.dp).height(240.dp), RoundedCornerShape(28.dp)); Spacer(Modifier.height(28.dp))
+                            }
                             Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall)
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Text(playerAlbum.value?.title.orEmpty().ifBlank { liveItem?.mediaMetadata?.subtitle?.toString().orEmpty().ifBlank { playbackState } }, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val albumLink = liveItem == null && currentTrack != null
+                                Text(playerAlbum.value?.title.orEmpty().ifBlank { liveItem?.mediaMetadata?.subtitle?.toString().orEmpty().ifBlank { playbackState } }.let { if (albumLink && playerAlbum.value != null) "$it ›" else it }, Modifier.weight(1f, fill = false).clickable(enabled = albumLink, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "查看专辑") { openPlayingAlbum() }.padding(vertical = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 Spacer(Modifier.width(4.dp))
                                 playerAlbum.value?.let { item ->
                                     TextButton(onClick = { if (cloudVisible) cloudSync.toggle(item) else openAccount() }) {
@@ -607,23 +646,24 @@ class MainActivity : ComponentActivity() {
                             AccessFeedback()
                             if (local.issue.isNotBlank()) FloatingNotice("收听记录保存失败", onAction = ::retryStorage)
                             Spacer(Modifier.height(12.dp))
-                            if (liveItem == null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                SymbolButton(AppIcon.Replay, "后退15秒", storageReady && duration > 0) { seekPlayback(shownPosition.toLong() - 15000) }
-                                Column(Modifier.weight(1f)) {
-                                    Slider(modifier = Modifier.semantics { contentDescription = "播放进度"; stateDescription = "${shownPosition.toLong() / 60000}分${shownPosition.toLong() / 1000 % 60}秒，共${if (duration > 0) "${duration.toLong() / 60000}分钟" else "时长未知"}" }, value = shownPosition.coerceIn(0f, duration.coerceAtLeast(1f)), onValueChange = { cancelPlaybackIntent(); draggingPosition = it }, onValueChangeFinished = { draggingPosition?.let { seekPlayback(it.toLong()) }; draggingPosition = null }, valueRange = 0f..duration.coerceAtLeast(1f), enabled = storageReady && duration > 0f && currentTrack != null)
-                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                        Text("${shownPosition.toLong() / 60000}:${(shownPosition.toLong() / 1000 % 60).toString().padStart(2, '0')}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        Text(if (duration > 0) "${duration.toLong() / 60000}:${(duration.toLong() / 1000 % 60).toString().padStart(2, '0')}" else "--:--", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    }
+                            if (liveItem == null) Column(Modifier.fillMaxWidth()) {
+                                Slider(modifier = Modifier.semantics { contentDescription = "播放进度"; stateDescription = "${shownPosition.toLong() / 60000}分${shownPosition.toLong() / 1000 % 60}秒，共${if (duration > 0) "${duration.toLong() / 60000}分钟" else "时长未知"}" }, value = shownPosition.coerceIn(0f, duration.coerceAtLeast(1f)), onValueChange = { cancelPlaybackIntent(); draggingPosition = it }, onValueChangeFinished = { draggingPosition?.let { seekPlayback(it.toLong()) }; draggingPosition = null }, valueRange = 0f..duration.coerceAtLeast(1f), enabled = storageReady && duration > 0f && currentTrack != null)
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text("${shownPosition.toLong() / 60000}:${(shownPosition.toLong() / 1000 % 60).toString().padStart(2, '0')}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(if (duration > 0) "${duration.toLong() / 60000}:${(duration.toLong() / 1000 % 60).toString().padStart(2, '0')}" else "--:--", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                SymbolButton(AppIcon.Forward, "前进30秒", storageReady && duration > 0) { seekPlayback(shownPosition.toLong() + 30000) }
                             }
-                            Spacer(Modifier.height(20.dp))
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                PlayerAction(AppIcon.Timer, if (sleepLabel == "关闭") "定时关闭" else sleepLabel, Modifier.weight(1f)) { sheet = "sleep" }
+                            Spacer(Modifier.height(12.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                                if (liveItem == null) SymbolButton(AppIcon.Replay, "后退15秒", storageReady && duration > 0) { seekPlayback(shownPosition.toLong() - 15000) }
                                 SymbolButton(AppIcon.Previous, "上一集", liveItem == null && (controller?.hasPreviousMediaItem() == true || albumExtras.getBoolean("albumBefore"))) { cancelPlaybackIntent(); albumCommand("move", -1) }
-                                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { FilledIconButton(modifier = Modifier.size(56.dp), onClick = ::togglePlayback) { if (controller?.playWhenReady == true && playbackState == "正在加载") CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = "正在加载" }, color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp) else AppSymbol(if (controller?.playWhenReady == true) AppIcon.Pause else AppIcon.Play, if (controller?.playWhenReady == true) "暂停" else "播放", Modifier.size(24.dp)) } }
+                                FilledIconButton(modifier = Modifier.size(width = 80.dp, height = 72.dp), shape = RoundedCornerShape(24.dp), onClick = ::togglePlayback) { if (controller?.playWhenReady == true && playbackState == "正在加载") CircularProgressIndicator(Modifier.size(24.dp).semantics { contentDescription = "正在加载" }, color = MaterialTheme.colorScheme.onPrimary, strokeWidth = 2.dp) else AppSymbol(if (controller?.playWhenReady == true) AppIcon.Pause else AppIcon.Play, if (controller?.playWhenReady == true) "暂停" else "播放", Modifier.size(32.dp)) }
                                 SymbolButton(AppIcon.Next, "下一集", liveItem == null && (controller?.hasNextMediaItem() == true || albumExtras.getBoolean("albumAfter"))) { cancelPlaybackIntent(); albumCommand("move", 1) }
+                                if (liveItem == null) SymbolButton(AppIcon.Forward, "前进30秒", storageReady && duration > 0) { seekPlayback(shownPosition.toLong() + 30000) }
+                            }
+                            Spacer(Modifier.height(16.dp))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                PlayerAction(AppIcon.Timer, if (sleepLabel == "关闭") "定时关闭" else sleepLabel, Modifier.weight(1f)) { sheet = "sleep" }
                                 PlayerAction(AppIcon.Queue, "选集", Modifier.weight(1f), enabled = liveItem == null) { sheet = "queue" }
                             }
                             Spacer(Modifier.height(24.dp))
@@ -690,7 +730,7 @@ class MainActivity : ComponentActivity() {
                             }
                             LazyColumn(state = albumScrolls[tab], modifier = Modifier.fillMaxSize()) {
                                 item(key = "album-header") {
-                                    Row(Modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) { SymbolButton(AppIcon.Back, "返回", onClick = ::navigateBack); Text("专辑", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium); SymbolButton(AppIcon.More, "专辑更多操作") { sheet = "album-actions" } }
+                                    SubpageBar("专辑", ::navigateBack) { SymbolButton(AppIcon.More, "专辑更多操作") { sheet = "album-actions" } }
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                         CoverArtwork(album?.cover, Modifier.size(112.dp))
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -704,7 +744,7 @@ class MainActivity : ComponentActivity() {
                                                 if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
                                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                                CompactAction("播放", enabled = albumEntries.isNotEmpty()) { albumEntries.firstOrNull()?.let { startTrack(it) } }
+                                                CompactAction(if (effectiveLocal.history.any { it.albumId == album?.id }) "继续播放" else "播放", enabled = albumEntries.isNotEmpty()) { playAlbum() }
                                                 if (cloudVisible) TextButton(onClick = { album?.let { cloudSync.toggle(it) } }) { Text(if (cloudState.subscriptions.any { it.id == album?.id && it.subscribed }) "已订阅" else "订阅") }
                                                 else TextButton(onClick = { album?.let { localStore.toggleFollow(it) } }) { Text(if (followed.any { it.id == album?.id }) "已收藏 · 本机" else "收藏到本机") }
                                             }
@@ -727,9 +767,9 @@ class MainActivity : ComponentActivity() {
                             } }
                         } else if (key == "search-$tab") {
                             if (requestError != null && !loading && entries.isNotEmpty()) FloatingNotice(searchMessage) { loadSearch(true) }
-                            Row(verticalAlignment = Alignment.CenterVertically) { SymbolButton(AppIcon.Back, "返回", onClick = ::navigateBack) }
+                            SubpageBar("搜索", ::navigateBack)
 
-                                    LazyVerticalGrid(state = searchScroll, columns = GridCells.Adaptive(140.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { item(key = "search-header", span = { GridItemSpan(maxLineSpan) }) { Column { Text("搜索", modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold); Spacer(Modifier.height(16.dp)); OutlinedTextField(query, { cancelRequest(); query = it; moreSearch = false; searchMessage = if (entries.isEmpty()) "输入关键词搜索专辑" else "搜索结果" }, Modifier.fillMaxWidth(), label = { Text("搜索专辑") }, singleLine = true)
+                                    LazyVerticalGrid(state = searchScroll, columns = GridCells.Adaptive(140.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { item(key = "search-header", span = { GridItemSpan(maxLineSpan) }) { Column { OutlinedTextField(query, { cancelRequest(); query = it; moreSearch = false; searchMessage = if (entries.isEmpty()) "输入关键词搜索专辑" else "搜索结果" }, Modifier.fillMaxWidth(), label = { Text("搜索专辑") }, singleLine = true)
                                     Row(verticalAlignment = Alignment.CenterVertically) { CompactAction("搜索", !loading && query.isNotBlank(), onClick = { loadSearch() }); Spacer(Modifier.width(12.dp)); if (loading) CircularProgressIndicator(Modifier.size(24.dp)) }
                                     if (requestError != null && !loading && entries.isEmpty()) InlineNotice(searchMessage) { loadSearch() }
                                     else Text(searchMessage, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 8.dp))
@@ -790,4 +830,11 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+}
+
+/** Material 3 shared-axis X transition: a short horizontal shift with a fade-through. */
+internal fun sharedAxisX(forward: Boolean): ContentTransform {
+    val sign = if (forward) 1 else -1
+    return (fadeIn(tween(210, delayMillis = 90)) + slideInHorizontally(tween(300)) { sign * it / 10 }) togetherWith
+        (fadeOut(tween(90)) + slideOutHorizontally(tween(300)) { -sign * it / 10 })
 }
