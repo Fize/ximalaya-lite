@@ -1,6 +1,7 @@
 package com.shixi.client
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -64,7 +65,8 @@ enum class AppIcon(val path: String) {
     Heart("M12 21s-9-5.7-9-11a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 5.3-9 11-9 11m0-2.4c2.3-1.6 7-5.3 7-8.6a3 3 0 0 0-5.4-1.8L12 10l-1.6-1.8A3 3 0 0 0 5 10c0 3.3 4.7 7 7 8.6"),
     HeartFilled("M12 21s-9-5.7-9-11a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 5.3-9 11-9 11"),
     Close("M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"),
-    Clean("M4 5h16v2H4zm4-3h8v2H8zm-2 6h12l-1 14H7zm3 2v9h2v-9zm4 0v9h2v-9z");
+    Clean("M4 5h16v2H4zm4-3h8v2H8zm-2 6h12l-1 14H7zm3 2v9h2v-9zm4 0v9h2v-9z"),
+    Update("M19 9h-4V3H9v6H5l7 7zM5 18v2h14v-2z");
     val vector: ImageVector by lazy { ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f)
         .addPath(PathParser().parsePathString(path).toNodes(), fill = SolidColor(Color.Black), pathFillType = PathFillType.EvenOdd).build() }
 }
@@ -316,7 +318,7 @@ fun speedText(speed: Float): String = java.math.BigDecimal.valueOf(speed.toDoubl
     }
 }
 
-@Composable private fun SettingRow(title: String, value: String = "", icon: AppIcon, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
+@Composable internal fun SettingRow(title: String, value: String = "", icon: AppIcon, enabled: Boolean = true, onClick: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(enabled = enabled, onClick = onClick) else Modifier)
         .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -327,18 +329,20 @@ fun speedText(speed: Float): String = java.math.BigDecimal.valueOf(speed.toDoubl
         if (onClick != null) Text("›", modifier = Modifier.clearAndSetSemantics {}, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleLarge)
     }
 }
-@Composable private fun SettingSwitchRow(title: String, supporting: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+@Composable internal fun SettingSwitchRow(title: String, supporting: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    // The whole row toggles (Material list switch), not only the thumb.
+    Row(Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+        .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (supporting.isNotBlank()) Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
-@Composable private fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
+@Composable internal fun SettingsGroup(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.padding(start = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) { Column(content = content) }
@@ -348,7 +352,8 @@ fun speedText(speed: Float): String = java.math.BigDecimal.valueOf(speed.toDoubl
     onBack: () -> Unit, onAccount: () -> Unit, onSpeed: () -> Unit, onSleep: () -> Unit, onClearCache: () -> Unit,
     cloud: CloudState = CloudState(), cloudVisible: Boolean = false, onSync: () -> Unit = {}, sleep: String = "关闭",
     personalized: Boolean = true, personalizedAvailable: Boolean = true, onPersonalized: (Boolean) -> Unit = {},
-    membership: MembershipStatus = MembershipStatus.SignedOut, onMembership: () -> Unit = {}) {
+    membership: MembershipStatus = MembershipStatus.SignedOut, onMembership: () -> Unit = {},
+    updates: (@Composable ColumnScope.() -> Unit)? = null) {
     if (cacheMessage.isNotEmpty()) FloatingNotice(cacheMessage)
     val accountLabel = accountStatusText(account)
     RefreshContent(cloudVisible && cloud.refreshing, onSync, Modifier.fillMaxSize()) {
@@ -387,6 +392,7 @@ fun speedText(speed: Float): String = java.math.BigDecimal.valueOf(speed.toDoubl
                     onChange = onPersonalized,
                 )
             } }
+            updates?.let { rows -> item { SettingsGroup("应用更新", rows) } }
             item { SettingsGroup("存储与关于") {
                 SettingRow("清理封面缓存", if (clearingCache) "清理中…" else "", AppIcon.Clean, enabled = !clearingCache, onClick = onClearCache)
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
