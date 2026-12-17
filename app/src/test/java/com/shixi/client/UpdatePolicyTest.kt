@@ -91,4 +91,28 @@ class UpdatePolicyTest {
         assertEquals(UpdateChannel.BETA, UpdateChannel.defaultFor("0.3.3-beta"))
         assertEquals(UpdateChannel.STABLE, UpdateChannel.defaultFor("0.3.2"))
     }
+
+    @Test fun parsesTheGithubReleaseFeed() {
+        val xml = javaClass.classLoader!!.getResource("releases.atom")!!.readText()
+        val releases = UpdatePolicy.parseFeed(xml, "https://github.com/Fize/ximalaya-lite/releases/download")
+        assertEquals(10, releases.size)
+        val first = releases.first()
+        assertEquals("v0.3.2", first.tag)
+        assertEquals("https://github.com/Fize/ximalaya-lite/releases/download/v0.3.2/update.json", first.assets[UpdatePolicy.MANIFEST_ASSET])
+        assertTrue(first.body.lines().first() == "更新内容")
+        assertTrue(first.body.lines().any { it.startsWith("- ") })
+        assertTrue("<" !in first.body)
+    }
+
+    @Test fun feedReleaseTakesChannelFromManifest() {
+        val feed = """<feed><entry><link rel="alternate" type="text/html" href="https://github.com/o/r/releases/tag/v0.3.3-beta"/><title>v0.3.3-beta</title>
+            <content type="html">&lt;p&gt;a &amp;amp; b&lt;/p&gt;</content></entry></feed>"""
+        val release = UpdatePolicy.parseFeed(feed, "https://github.com/o/r/releases/download").single()
+        val m = UpdateManifest(17, "0.3.3-beta", UpdateChannel.BETA, "x.apk", 1, sha, "", 26)
+        val done = UpdatePolicy.completeFeedRelease(release, m)
+        assertTrue(done.prerelease)
+        assertEquals("https://github.com/o/r/releases/download/v0.3.3-beta/x.apk", done.assets["x.apk"])
+        assertEquals(17, (UpdatePolicy.decide(listOf(done to m), UpdateChannel.BETA, 16, 34) as UpdateDecision.Offer).candidate.manifest.versionCode)
+        assertEquals(UpdateDecision.UpToDate, UpdatePolicy.decide(listOf(done to m), UpdateChannel.STABLE, 16, 34))
+    }
 }
