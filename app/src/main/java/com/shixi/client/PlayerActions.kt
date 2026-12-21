@@ -1,6 +1,7 @@
 package com.shixi.client
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.semantics.contentDescription
@@ -12,24 +13,32 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+/** Outlined action chip for the player's bottom row: 16dp icon plus a short label. */
 @Composable
-internal fun PlayerAction(icon: AppIcon, label: String, modifier: Modifier = Modifier, enabled: Boolean = true, active: Boolean = false, count: Long? = null,
-    description: String? = null, onClick: () -> Unit) {
-    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    // The action row splits the width evenly, so `label` must stay short; a longer explanation goes in `description`.
-    Column(modifier.semantics { if (count != null) stateDescription = "${count}条评论"; if (description != null) contentDescription = description }.heightIn(min = 60.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        Box {
-            CompositionLocalProvider(LocalContentColor provides if (enabled) color else color.copy(alpha = 0.38f)) { AppSymbol(icon) }
-            if (count != null) Badge(modifier = Modifier.align(Alignment.TopEnd).offset(x = 12.dp, y = (-4).dp)) { Text(if (count >= 10000) "${count / 10000}万+" else count.toString()) }
+internal fun PlayerChip(icon: AppIcon, label: String, enabled: Boolean = true, active: Boolean = false, description: String? = null, count: String? = null, onClick: () -> Unit) {
+    val base = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    val color = if (enabled) base else base.copy(alpha = 0.38f)
+    Surface(onClick = onClick, enabled = enabled, shape = RoundedCornerShape(8.dp), color = if (active) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f) else MaterialTheme.colorScheme.surface,
+        contentColor = color, border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.semantics { role = Role.Button; if (description != null) contentDescription = description }) {
+        Row(Modifier.heightIn(min = 32.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(icon.vector, null, Modifier.size(16.dp))
+            Text(label, maxLines = 1, style = MaterialTheme.typography.labelMedium)
+            count?.let { Text(it, maxLines = 1, style = MaterialTheme.typography.labelMedium) }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = if (enabled) color else color.copy(alpha = 0.38f))
     }
+}
+
+/** Centres the player chips on one line, wrapping to a second line on narrow screens instead of touching the edges. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun PlayerChipRow(content: @Composable () -> Unit) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(4.dp)) { content() }
 }
 
 @Composable

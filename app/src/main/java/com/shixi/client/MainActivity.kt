@@ -56,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
@@ -306,6 +307,11 @@ class MainActivity : ComponentActivity() {
                 fun playRadio(station: com.shixi.protocol.RadioStation) {
                     if (station.streamUrl.isBlank()) { message = "该电台暂不可播放"; return }
                     playLiveMedia(station.id, 64L, station.name, station.programName.ifBlank { "电台" }, station.cover)
+                }
+                fun shareAlbum(item: Item) {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(android.content.Intent.EXTRA_TEXT, "${item.title} https://www.ximalaya.com/album/${item.id}")
+                    runCatching { startActivity(android.content.Intent.createChooser(send, "分享专辑")) }
                 }
                 fun openPlayer() {
                     sheet = null
@@ -587,10 +593,12 @@ class MainActivity : ComponentActivity() {
                         if (storageReady && (currentTrack != null || liveItem != null) && !showPlayer) Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 6.dp)) {
                             Column {
                             Row(Modifier.fillMaxWidth().clickable(onClickLabel = "打开播放器") { openPlayer() }.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                CoverArtwork(currentTrack?.cover ?: liveItem?.mediaMetadata?.artworkUri?.toString(), Modifier.size(44.dp), RoundedCornerShape(8.dp))
-                                Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium); Text(playbackState, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                CoverArtwork(currentTrack?.cover ?: liveItem?.mediaMetadata?.artworkUri?.toString(), Modifier.size(40.dp), RoundedCornerShape(8.dp))
+                                // Normal playing/paused states show the time left; anything else (loading, errors) keeps the status text.
+                                val miniSubtitle = if (liveItem == null && duration > position && playbackState in setOf("正在播放", "已暂停")) "剩余 ${((duration - position).toLong() / 60000).coerceAtLeast(1)} 分钟" else playbackState
+                                Spacer(Modifier.width(10.dp)); Column(Modifier.weight(1f)) { Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium); Text(miniSubtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                                 SymbolButton(if (controller?.playWhenReady == true) AppIcon.Pause else AppIcon.Play, if (controller?.playWhenReady == true) "暂停" else "播放") { togglePlayback() }
-                                if (liveItem == null) SymbolButton(AppIcon.Queue, "选集") { sheet = "queue" }
+                                if (liveItem == null) SymbolButton(AppIcon.Next, "下一集", controller?.hasNextMediaItem() == true || albumExtras.getBoolean("albumAfter")) { cancelPlaybackIntent(); albumCommand("move", 1) }
                             }
                             if (liveItem == null && duration > 0f) LinearProgressIndicator(progress = { (position / duration).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(3.dp), gapSize = 0.dp, drawStopIndicator = {})
                             }
@@ -613,7 +621,7 @@ class MainActivity : ComponentActivity() {
                         // Read live progress inside the retained navigation entry, rather than
                         // capturing an outer composition's one-time value in its content lambda.
                         val shownPosition = draggingPosition ?: pendingSeek?.takeIf { it.first == currentTrack?.id && it.second == currentTrack?.albumId }?.third?.toFloat() ?: position
-                        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             // Drag handle: swiping down on the header or the cover collapses the player.
                             val collapse by rememberUpdatedState { navigateBack() }
                             Column(Modifier.fillMaxWidth().pointerInput(Unit) {
@@ -621,40 +629,42 @@ class MainActivity : ComponentActivity() {
                                 detectVerticalDragGestures(onDragStart = { dragged = 0f }, onDragEnd = { if (dragged > 96.dp.toPx()) collapse() }) { change, amount -> change.consume(); dragged += amount }
                             }, horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.padding(top = 8.dp).size(width = 32.dp, height = 4.dp).clip(RoundedCornerShape(2.dp)).background(MaterialTheme.colorScheme.outlineVariant))
+                            val albumLink = liveItem == null && currentTrack != null
                             Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                                 SymbolButton(AppIcon.Down, "收起", onClick = ::navigateBack)
-                                Text(if (controller?.playWhenReady == true) playbackState else "已暂停", Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.width(48.dp))
-                            }
-                            Spacer(Modifier.height(20.dp)); CoverArtwork(liveItem?.mediaMetadata?.artworkUri?.toString() ?: playerAlbum.value?.cover?.ifBlank { currentTrack?.cover.orEmpty() } ?: currentTrack?.cover.orEmpty(), Modifier.width(240.dp).height(240.dp), RoundedCornerShape(28.dp)); Spacer(Modifier.height(28.dp))
-                            }
-                            Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall)
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                val albumLink = liveItem == null && currentTrack != null
-                                Text(playerAlbum.value?.title.orEmpty().ifBlank { liveItem?.mediaMetadata?.subtitle?.toString().orEmpty().ifBlank { playbackState } }.let { if (albumLink && playerAlbum.value != null) "$it ›" else it }, Modifier.weight(1f, fill = false).clickable(enabled = albumLink, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "查看专辑") { openPlayingAlbum() }.padding(vertical = 12.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Spacer(Modifier.width(4.dp))
-                                playerAlbum.value?.let { item ->
-                                    TextButton(onClick = { if (cloudVisible) cloudSync.toggle(item) else openAccount() }) {
-                                        Text(if (cloudVisible && cloudState.subscriptions.any { it.id == item.id && it.subscribed }) "已订阅" else "+ 订阅")
+                                Text(playerAlbum.value?.title.orEmpty().ifBlank { liveItem?.mediaMetadata?.subtitle?.toString().orEmpty() }, Modifier.weight(1f).clickable(enabled = albumLink && playerAlbum.value != null, role = androidx.compose.ui.semantics.Role.Button, onClickLabel = "查看专辑") { openPlayingAlbum() }.padding(vertical = 12.dp, horizontal = 8.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                Box {
+                                    var playerMenu by remember { mutableStateOf(false) }
+                                    SymbolButton(AppIcon.MoreVert, "更多操作", liveItem == null) { playerMenu = true }
+                                    DropdownMenu(expanded = playerMenu, onDismissRequest = { playerMenu = false }) {
+                                        DropdownMenuItem(text = { Text("略过头尾") }, leadingIcon = { AppSymbol(AppIcon.Skip) }, enabled = currentTrack != null, onClick = { playerMenu = false; sheet = "skip" })
+                                        DropdownMenuItem(text = { Text("查看专辑") }, leadingIcon = { AppSymbol(AppIcon.Library) }, enabled = albumLink, onClick = { playerMenu = false; openPlayingAlbum() })
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(12.dp)); CoverArtwork(liveItem?.mediaMetadata?.artworkUri?.toString() ?: playerAlbum.value?.cover?.ifBlank { currentTrack?.cover.orEmpty() } ?: currentTrack?.cover.orEmpty(), Modifier.width(240.dp).height(240.dp), RoundedCornerShape(28.dp)); Spacer(Modifier.height(24.dp))
+                            }
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                if (liveItem == null) {
-                                if (SoundEffects.supported()) PlayerAction(AppIcon.Headphones, when {
-                                    SoundEffects.currentId == null -> "音效"
-                                    SoundEffects.notApplied -> "音效·未生效"
-                                    else -> "音效·开"
-                                }, Modifier.weight(1f), enabled = currentTrack != null) { sheet = "effect" }
-                                PlayerAction(AppIcon.Skip, "略过头尾", Modifier.weight(1f), enabled = currentTrack != null) { sheet = "skip" }
-                                PlayerAction(AppIcon.Speed, speedText(playbackSpeed), Modifier.weight(1f)) { sheet = "speed" }
-                                PlayerAction(AppIcon.Comment, "评论", Modifier.weight(1f), enabled = currentTrack != null, count = commentCount) { sheet = "comments" }
+                                Column(Modifier.weight(1f)) {
+                                    Text((currentTrack?.title ?: liveItem?.mediaMetadata?.title?.toString()).orEmpty(), Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    // Problems (network waits, failures) take the subtitle; otherwise it carries the subscription state.
+                                    val problem = playbackState !in setOf("正在播放", "已暂停", "正在加载", "正在直播", "正在连接直播", "未选择节目")
+                                    val item = playerAlbum.value
+                                    when {
+                                        problem -> Text(playbackState, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                                        item != null && liveItem == null -> {
+                                            val subscribed = cloudVisible && cloudState.subscriptions.any { it.id == item.id && it.subscribed }
+                                            Text(if (subscribed) "已订阅" else "+ 订阅", Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = if (subscribed) "取消订阅" else "订阅专辑") { if (cloudVisible) cloudSync.toggle(item) else openAccount() }.padding(vertical = 4.dp),
+                                                style = MaterialTheme.typography.bodySmall, color = if (subscribed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
+                                        }
+                                        else -> Text(liveItem?.mediaMetadata?.subtitle?.toString().orEmpty().ifBlank { playbackState }, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
                                 currentTrack?.let { track ->
                                     androidx.compose.runtime.key(track.id, accountState.uid) {
-                                        EpisodeLikeButton(track.id, accountState.signedIn, accountState.uid, remember { SocialActionsApi(this@MainActivity) }, Modifier.weight(1f), ::openAccount)
+                                        EpisodeLikeButton(track.id, accountState.signedIn, accountState.uid, remember { SocialActionsApi(this@MainActivity) }, login = ::openAccount)
                                     }
-                                } ?: Spacer(Modifier.weight(1f))
                                 }
                             }
                             AccessFeedback()
@@ -676,11 +686,20 @@ class MainActivity : ComponentActivity() {
                                 if (liveItem == null) SymbolButton(AppIcon.Forward, "前进30秒", storageReady && duration > 0) { seekPlayback(shownPosition.toLong() + 30000) }
                             }
                             Spacer(Modifier.height(16.dp))
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                PlayerAction(AppIcon.Timer, if (sleepLabel == "关闭") "定时关闭" else sleepLabel, Modifier.weight(1f)) { sheet = "sleep" }
-                                PlayerAction(AppIcon.Queue, "选集", Modifier.weight(1f), enabled = liveItem == null) { sheet = "queue" }
+                            PlayerChipRow {
+                                if (liveItem == null) PlayerChip(AppIcon.Speed, speedText(playbackSpeed), description = "播放速度 ${speedText(playbackSpeed)}") { sheet = "speed" }
+                                PlayerChip(AppIcon.Timer, if (sleepLabel == "关闭") "定时" else sleepLabel, active = sleepLabel != "关闭", description = if (sleepLabel == "关闭") "定时关闭" else "定时关闭，$sleepLabel") { sheet = "sleep" }
+                                if (liveItem == null && SoundEffects.supported()) PlayerChip(AppIcon.Headphones, when {
+                                    SoundEffects.currentId == null -> "音效"
+                                    SoundEffects.notApplied -> "音效·未生效"
+                                    else -> "音效·开"
+                                }, enabled = currentTrack != null, active = SoundEffects.currentId != null && !SoundEffects.notApplied) { sheet = "effect" }
+                                if (liveItem == null) PlayerChip(AppIcon.Comment, "评论", enabled = currentTrack != null,
+                                    count = commentCount?.let { if (it >= 10000) "${it / 10000}万+" else it.toString() }) { sheet = "comments" }
+                                if (liveItem == null) PlayerChip(AppIcon.Queue, "选集") { sheet = "queue" }
                             }
-                            Spacer(Modifier.height(24.dp))
+                            // Keep the chip row well clear of the gesture bar when the page scrolls to its end.
+                            Spacer(Modifier.height(32.dp))
                         }
                     } else if (key == "settings-$tab") Box(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
                         // Reopening settings refreshes the account-bound membership snapshot.
@@ -748,11 +767,14 @@ class MainActivity : ComponentActivity() {
                             }
                             LazyColumn(state = albumScrolls[tab], modifier = Modifier.fillMaxSize()) {
                                 item(key = "album-header") {
-                                    SubpageBar("专辑", ::navigateBack) { SymbolButton(AppIcon.More, "专辑更多操作") { sheet = "album-actions" } }
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                        CoverArtwork(album?.cover, Modifier.size(112.dp))
+                                    SubpageBar("专辑", ::navigateBack) {
+                                        SymbolButton(AppIcon.Share, "分享专辑", album != null) { album?.let { shareAlbum(it) } }
+                                        SymbolButton(AppIcon.MoreVert, "专辑更多操作") { sheet = "album-actions" }
+                                    }
+                                    Row(Modifier.padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        CoverArtwork(album?.cover, Modifier.size(104.dp), RoundedCornerShape(16.dp))
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                            Text(album?.title.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                                            Text(album?.title.orEmpty(), style = MaterialTheme.typography.titleLarge.copy(fontSize = 18.sp, lineHeight = 24.sp), fontWeight = FontWeight.Medium)
                                             albumMeta?.let { meta ->
                                                 val line = listOfNotNull(
                                                     meta.anchorName.takeIf { it.isNotBlank() },
@@ -761,25 +783,32 @@ class MainActivity : ComponentActivity() {
                                                 ).joinToString(" · ")
                                                 if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                             }
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                CompactAction(if (effectiveLocal.history.any { it.albumId == album?.id }) "继续播放" else "播放", enabled = albumEntries.isNotEmpty()) { playAlbum() }
-                                                if (cloudVisible) TextButton(onClick = { album?.let { cloudSync.toggle(it) } }) { Text(if (cloudState.subscriptions.any { it.id == album?.id && it.subscribed }) "已订阅" else "订阅") }
-                                                else TextButton(onClick = { album?.let { localStore.toggleFollow(it) } }) { Text(if (followed.any { it.id == album?.id }) "已收藏 · 本机" else "收藏到本机") }
+                                            Spacer(Modifier.height(6.dp))
+                                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                // Subscribe is the primary action (signed out it saves the album on this device instead).
+                                                // Read `local` (a state) rather than the outer `followed` snapshot, which this retained entry would keep stale.
+                                                val saved = if (cloudVisible) cloudState.subscriptions.any { it.id == album?.id && it.subscribed } else local.follows.any { it.id == album?.id }
+                                                val subscribe = { album?.let { if (cloudVisible) cloudSync.toggle(it) else localStore.toggleFollow(it) }; Unit }
+                                                val savedText = if (cloudVisible) "已订阅" else "已收藏 · 本机"
+                                                val saveText = if (cloudVisible) "订阅" else "收藏到本机"
+                                                if (saved) FilledTonalButton(onClick = subscribe, contentPadding = PaddingValues(horizontal = 16.dp)) { Text(savedText) }
+                                                else Button(onClick = subscribe, contentPadding = PaddingValues(start = 12.dp, end = 16.dp)) { AppSymbol(AppIcon.Plus, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(saveText) }
+                                                TextButton(onClick = { playAlbum() }, enabled = albumEntries.isNotEmpty()) { Text(if (effectiveLocal.history.any { it.albumId == album?.id }) "继续播放" else "播放") }
                                             }
                                         }
                                     }
                                     albumMeta?.takeIf { it.intro.isNotBlank() }?.let { meta -> AlbumIntroPreview(meta.intro) { showIntro = true } }
-                                    Spacer(Modifier.height(20.dp))
+                                    Spacer(Modifier.height(12.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text("节目", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                                        TextButton(onClick = { reversed = !reversed }) { Text(if (reversed) "倒序" else "正序", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-                                        TextButton(onClick = { sheet = "episodes" }) { Text("选集", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                                        Text("选集", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                                        TextButton(onClick = { reversed = !reversed }, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface)) { AppSymbol(AppIcon.Sort, null, Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text(if (reversed) "倒序" else "正序") }
+                                        SymbolButton(AppIcon.Queue, "按集数跳转") { sheet = "episodes" }
                                     }
                                     if (loading && albumEntries.isEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
                                     if (!loading && albumEntries.isEmpty()) { if (requestError != null) InlineNotice(requestError!!) { album?.let { openAlbum(it) } } else Text("暂无节目") }
                                 }
                                 items(if (reversed) albumEntries.reversed() else albumEntries, key = { it.id }) { item ->
-                                    ListeningRow(item.title, when (item.access) { com.shixi.protocol.ListeningAccess.FREE -> "免费"; com.shixi.protocol.ListeningAccess.VIP_REQUIRED -> "会员"; com.shixi.protocol.ListeningAccess.AUTHORIZED -> "可收听"; com.shixi.protocol.ListeningAccess.PAID_REQUIRED -> "付费节目"; com.shixi.protocol.ListeningAccess.TRIAL -> "试听"; com.shixi.protocol.ListeningAccess.UNAVAILABLE -> "暂不可收听"; else -> "" }, pendingTrackId == item.id, currentTrack?.id == item.id && controller?.playWhenReady == true, { selectTrack(item) }, { moreTrack = item; sheet = "more" })
+                                    ListeningRow(item.title, when (item.access) { com.shixi.protocol.ListeningAccess.FREE -> "免费"; com.shixi.protocol.ListeningAccess.VIP_REQUIRED -> "会员"; com.shixi.protocol.ListeningAccess.AUTHORIZED -> "可收听"; com.shixi.protocol.ListeningAccess.PAID_REQUIRED -> "付费节目"; com.shixi.protocol.ListeningAccess.TRIAL -> "试听"; com.shixi.protocol.ListeningAccess.UNAVAILABLE -> "暂不可收听"; else -> "" }, pendingTrackId == item.id, currentTrack?.id == item.id && controller?.playWhenReady == true, { selectTrack(item) }, { moreTrack = item; sheet = "more" }, divider = false)
 
                                 }
                                 if (loading && albumEntries.isNotEmpty()) item { CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp)) }
@@ -817,7 +846,8 @@ class MainActivity : ComponentActivity() {
                                         openPlayer()
                                     },
                                     { selectTrack(it.item()) }, { openAlbum(it) }, { libraryFilter = "订阅"; switchTab(2) }, { switchTab(1) }, ::openSettings, ::openSearch, controller?.playWhenReady == true && liveItem == null, pendingTrackId, { if (live) togglePlayback() else recent?.let { playTrack(it.item()) } },
-                                    if (cloudVisible) cloudState.subscriptions.filter { it.subscribed }.map { it.item() } else emptyList(), cloudVisible && cloudState.refreshing, { refreshLibrary() }, { moreTrack = it.item(); sheet = "more" }, { libraryFilter = "历史"; switchTab(2) })
+                                    if (cloudVisible) cloudState.subscriptions.filter { it.subscribed }.map { it.item() } else emptyList(), cloudVisible && cloudState.refreshing, { refreshLibrary() }, { moreTrack = it.item(); sheet = "more" }, { libraryFilter = "历史"; switchTab(2) },
+                                    onScan = { startActivity(android.content.Intent(this@MainActivity, WebLoginActivity::class.java)) })
                                 }
                                 1 -> DiscoverScreen(discovery, ::openSearch,
                                     onAlbum = { openAlbum(albumItem(it)) },

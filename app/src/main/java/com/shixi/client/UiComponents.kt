@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -59,6 +60,10 @@ enum class AppIcon(val path: String) {
     Person("M12 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10m0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6m0 10c-5 0-9 3-9 7v1h18v-1c0-4-4-7-9-7m0 2c3 0 6 2 7 4H5c1-2 4-4 7-4"),
     Headphones("M12 3a9 9 0 0 0-9 9v8h6v-8H5a7 7 0 0 1 14 0h-4v8h6v-8a9 9 0 0 0-9-9"),
     Info("M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 2a8 8 0 1 1 0 16 8 8 0 0 1 0-16m-1 3h2v2h-2zm0 4h2v6h-2z"),
+    MoreVert("M12 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4m0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4m0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4"),
+    Share("M18 2a3 3 0 0 0-2.9 3.7L8.6 9.4a3 3 0 1 0 0 5.2l6.5 3.7A3 3 0 1 0 16 16.3l-6.4-3.7a3 3 0 0 0 0-1.2L16 7.7A3 3 0 1 0 18 2"),
+    Sort("M3 6h18v2H3zm3 5h12v2H6zm4 5h4v2h-4z"),
+    Plus("M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"),
     More("M4 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4m8 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m8 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4"),
     Skip("M4 4 12 12 4 20 5.5 21.5 15 12 5.5 2.5zm7 0 8 8-8 8 1.5 1.5L22 12 12.5 2.5z"),
     Comment("M4 3h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9l-5 3v-3H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2m0 2v12h2v1.5L8.5 17H20V5z"),
@@ -132,8 +137,8 @@ val TopBarTitle @Composable get() = MaterialTheme.typography.titleLarge.copy(fon
 }
 @Composable fun SectionHeading(title: String, onAll: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-        onAll?.let { TextButton(onClick = it, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant)) { Text("全部") } }
+        Text(title, Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+        onAll?.let { TextButton(onClick = it) { Text("查看全部", style = MaterialTheme.typography.labelLarge) } }
     }
 }
 @Composable fun AlbumLine(item: Item, supporting: String? = null, onClick: () -> Unit) {
@@ -146,8 +151,8 @@ val TopBarTitle @Composable get() = MaterialTheme.typography.titleLarge.copy(fon
         AppSymbol(AppIcon.Next)
     }
 }
-@Composable fun ListeningRow(title: String, subtitle: String, pending: Boolean = false, playing: Boolean = false, onClick: () -> Unit, onMore: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 76.dp), verticalAlignment = Alignment.CenterVertically) {
+@Composable fun ListeningRow(title: String, subtitle: String, pending: Boolean = false, playing: Boolean = false, onClick: () -> Unit, onMore: (() -> Unit)? = null, divider: Boolean = true) {
+    Row(Modifier.fillMaxWidth().heightIn(min = if (divider) 76.dp else 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clickable(enabled = !pending, role = Role.Button, onClick = onClick).padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(if (pending) "正在加载…" else subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -156,7 +161,7 @@ val TopBarTitle @Composable get() = MaterialTheme.typography.titleLarge.copy(fon
         else SymbolButton(if (playing) AppIcon.Pause else AppIcon.Play, "${if (playing) "暂停" else "播放"} $title", onClick = onClick)
         onMore?.let { SymbolButton(AppIcon.More, "$title 更多操作", onClick = it) }
     }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    if (divider) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 val LocalFeedbackHost = staticCompositionLocalOf<SnackbarHostState> { error("Feedback host missing") }
 /** No layout footprint. Leaving the owning page cancels its message and retry action. */
@@ -185,37 +190,65 @@ val LocalFeedbackHost = staticCompositionLocalOf<SnackbarHostState> { error("Fee
     onPlayer: () -> Unit, onHistory: (HistoryRow) -> Unit, onAlbum: (Item) -> Unit, onLibrary: () -> Unit,
     onDiscover: () -> Unit, onSettings: () -> Unit, onSearch: () -> Unit,
     playing: Boolean = false, pendingId: Long? = null, onContinue: () -> Unit = onPlayer,
-    subscriptions: List<Item> = emptyList(), refreshing: Boolean = false, onRefresh: () -> Unit = {}, onHistoryMore: (HistoryRow) -> Unit = {}, onAllHistory: () -> Unit = onLibrary) {
-    val compact = LocalConfiguration.current.screenWidthDp < 360
+    subscriptions: List<Item> = emptyList(), refreshing: Boolean = false, onRefresh: () -> Unit = {}, onHistoryMore: (HistoryRow) -> Unit = {}, onAllHistory: () -> Unit = onLibrary,
+    onScan: (() -> Unit)? = null) {
+    fun remaining(positionMs: Long, durationMs: Long, completed: Boolean = false) = when {
+        completed -> "已听完"
+        durationMs > positionMs -> "剩余 ${((durationMs - positionMs) / 60000).coerceAtLeast(1)} 分钟"
+        else -> "听到 ${positionMs / 60000} 分钟"
+    }
     RefreshContent(refreshing, onRefresh, Modifier.fillMaxSize()) {
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(24.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item { PageHeading("收听", onSearch = onSearch) }
-        item {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainer, shape = RoundedCornerShape(16.dp)) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text("继续收听", Modifier.semantics { heading() }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (current == null) {
-                        Text("还没有收听记录", style = MaterialTheme.typography.titleMedium)
-                        CompactAction("去发现", onClick = onDiscover)
-                    } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        CoverArtwork(current.cover, Modifier.size(if (compact) 88.dp else 112.dp).clickable(onClick = onPlayer))
-                        Column(Modifier.weight(1f)) {
-                            Text(current.title, Modifier.clickable(onClick = onPlayer), style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            Text(if (duration > position) "剩余 ${(duration - position).toLong() / 60000} 分钟" else "听到 ${position.toLong() / 60000} 分钟", Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            CompactAction(if (pendingId == current.id) "正在加载…" else if (playing) "暂停" else "继续播放", pendingId != current.id, onContinue)
-                        }
-                    }
-                }
+    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+        item { PageHeading("收听", onSettings = onSettings, onSearch = onSearch, onScan = onScan) }
+        item { SectionHeading("继续收听", onAllHistory) }
+        if (current == null) item {
+            Column(Modifier.padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("还没有收听记录", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                CompactAction("去发现", onClick = onDiscover)
+            }
+        } else {
+            item(key = "continue-current") {
+                ContinueRow(current.cover, current.title, remaining(position.toLong(), duration.toLong()), pendingId == current.id, playing,
+                    onClick = onPlayer, onPlay = onContinue)
+            }
+            items(local.history.filter { it.id != current.id }.take(2), key = { "continue-${it.id}" }) { row ->
+                ContinueRow(row.cover, row.title, remaining(row.positionMs, row.durationMs, row.completed), pendingId == row.id, false,
+                    onClick = { onHistory(row) }, onPlay = { onHistory(row) }, onLongClick = { onHistoryMore(row) })
             }
         }
-        item { SectionHeading("最近收听", onAllHistory) }
-        if (local.history.isEmpty()) item { Text("听过的节目会出现在这里", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        else item { Column { local.history.take(3).forEach { row -> ListeningRow(row.title, if (row.completed) "已听完" else "听到 ${row.positionMs / 60000} 分钟", pendingId == row.id, playing && current?.id == row.id, { onHistory(row) }, { onHistoryMore(row) }) } } }
-        item { SectionHeading("我的订阅", onLibrary) }
+        item { Spacer(Modifier.height(8.dp)); SectionHeading("订阅", onLibrary) }
         val albums = (subscriptions + local.follows).distinctBy { it.id }
-        if (albums.isEmpty()) item { Text("订阅喜欢的专辑，随时回来听", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        else items(albums.take(4), key = { "follow-${it.id}" }) { item -> AlbumLine(item, if (subscriptions.any { it.id == item.id }) null else "仅本机") { onAlbum(item) } }
+        if (albums.isEmpty()) item { Text("订阅喜欢的专辑，随时回来听", Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        else items(albums.take(6).chunked(3), key = { row -> "follow-${row.first().id}" }) { row ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { item ->
+                    Column(Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) { onAlbum(item) }) {
+                        CoverArtwork(item.cover, Modifier.fillMaxWidth().aspectRatio(1f))
+                        Text(item.title, Modifier.padding(top = 6.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        if (subscriptions.none { it.id == item.id }) Text("仅本机", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
     } }
+}
+/** Continue-listening row: cover, title, time left and a tonal round play button. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable private fun ContinueRow(cover: String, title: String, subtitle: String, pending: Boolean, playing: Boolean,
+    onClick: () -> Unit, onPlay: () -> Unit, onLongClick: (() -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().combinedClickable(enabled = !pending, role = Role.Button, onClick = onClick, onLongClick = onLongClick, onLongClickLabel = onLongClick?.let { "更多操作" })
+        .padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        CoverArtwork(cover, Modifier.size(56.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+            Text(if (pending) "正在加载…" else subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (pending) Box(Modifier.size(48.dp).semantics { contentDescription = "正在加载 $title" }, contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) }
+        else FilledTonalIconButton(onClick = onPlay, colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+            AppSymbol(if (playing) AppIcon.Pause else AppIcon.Play, "${if (playing) "暂停" else "播放"} $title", Modifier.size(20.dp))
+        }
+    }
 }
 enum class SyncViewState { SIGNED_OUT, UNCHECKED, SYNCING, SYNCED, PENDING, ERROR, EXPIRED }
 /** Adapt the existing CloudSync message contract centrally; unknown outcomes stay visible. */

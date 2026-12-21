@@ -1,7 +1,8 @@
 package com.shixi.client
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Text
@@ -33,8 +34,7 @@ internal fun EpisodeLikeButton(trackId: Long, signedIn: Boolean, owner: Long, ap
     // A failed status read must not trap the user forever: the first retry re-reads, and after a
     // second failure the button lets them write favourite=true (idempotent) without the status.
     val canWriteBlind = error && statusFailures >= 2
-    // Visible labels stay at most 2 characters so they fit the evenly split action row;
-    // the full meaning is exposed through the accessibility description.
+    // The button is icon-only; `label` (or the longer `description`) is its accessibility name.
     val (label, description) = when {
         loading -> "稍候" to "请稍候"
         canWriteBlind -> "点赞" to "点赞（状态未知）"
@@ -42,13 +42,13 @@ internal fun EpisodeLikeButton(trackId: Long, signedIn: Boolean, owner: Long, ap
         liked == true -> "已赞" to null
         else -> "点赞" to null
     }
-    PlayerAction(if (liked == true) AppIcon.HeartFilled else AppIcon.Heart, label, description = description,
-        modifier = modifier, enabled = !loading, active = liked == true, onClick = {
-        if (!signedIn) { login(); return@PlayerAction }
+    val color = if (liked == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    IconButton(modifier = modifier.size(48.dp), enabled = !loading, colors = IconButtonDefaults.iconButtonColors(contentColor = color), onClick = {
+        if (!signedIn) { login(); return@IconButton }
         val current = liked
-        if (current == null && !canWriteBlind) { refresh(); return@PlayerAction }
-        val lease = api.lease() ?: return@PlayerAction
-        if (lease.session.uid != owner) return@PlayerAction
+        if (current == null && !canWriteBlind) { refresh(); return@IconButton }
+        val lease = api.lease() ?: return@IconButton
+        if (lease.session.uid != owner) return@IconButton
         loading = true; error = false
         scope.launch { try {
             val target = current != true
@@ -57,5 +57,5 @@ internal fun EpisodeLikeButton(trackId: Long, signedIn: Boolean, owner: Long, ap
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { liked = null; error = true; statusFailures++ }
         finally { loading = false } }
-    })
+    }) { AppSymbol(if (liked == true) AppIcon.HeartFilled else AppIcon.Heart, description ?: label) }
 }

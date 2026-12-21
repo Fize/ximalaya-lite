@@ -31,7 +31,7 @@ class ColdLaunchPopupVerification : Instrumentation() {
     waitFor("activity"){nodes("OK").isNotEmpty() || nodes("冷启动测试").isNotEmpty()};if(nodes("OK").isNotEmpty())click("OK")
     waitFor("mini"){nodes("冷启动测试").isNotEmpty()};val rect=android.graphics.Rect();nodes("冷启动测试").first().getBoundsInScreen(rect)
     uiAutomation.executeShellCommand("input tap ${rect.centerX()} ${rect.centerY()}").use{android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()}
-    waitFor("player"){nodes("略过头尾").isNotEmpty()};Thread.sleep(1500);check(nodes("略过片头片尾").isEmpty())
+    waitFor("player"){nodes("更多操作").isNotEmpty()};Thread.sleep(1500);check(nodes("略过片头片尾").isEmpty())
     val start=SystemClock.elapsedRealtime();click("播放");waitFor("playing"){var playing=false;runOnMainSync{playing=p.isPlaying};playing};val elapsed=SystemClock.elapsedRealtime()-start
     result.putString("result","PASS cold start did not open skip; real playback started in ${elapsed}ms")
    }

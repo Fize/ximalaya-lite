@@ -29,9 +29,9 @@ class TimerCustomVerification : Instrumentation() {
    activity=startActivitySync(Intent(targetContext,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
    await("mini"){nodes("定时测试节目").isNotEmpty()||nodes("OK").isNotEmpty()};if(nodes("OK").isNotEmpty())click("OK")
    val rect=android.graphics.Rect();nodes("定时测试节目").last().getBoundsInScreen(rect);uiAutomation.executeShellCommand("input tap ${rect.centerX()} ${rect.centerY()}").close()
-   click("略过头尾");await("seconds"){nodes("片头：0 秒").isNotEmpty()};click("增加片头秒数");click("增加片头秒数");click("增加片尾秒数");await("head"){nodes("片头：2 秒").isNotEmpty()};await("tail"){nodes("片尾：1 秒").isNotEmpty()};click("保存")
+   click("更多操作");click("略过头尾");await("seconds"){nodes("片头：0 秒").isNotEmpty()};click("增加片头秒数");click("增加片头秒数");click("增加片尾秒数");await("head"){nodes("片头：2 秒").isNotEmpty()};await("tail"){nodes("片尾：1 秒").isNotEmpty()};click("保存")
    await("saved"){store.get(3544)==SkipHeadTail(2,1)};check(SkipHeadTailPolicy().target(0,100000,store.get(3544))==2000L)
-   click("略过头尾");await("reopen"){nodes("片头：2 秒").isNotEmpty()&&nodes("片尾：1 秒").isNotEmpty()};click("重置");click("保存")
+   click("更多操作");click("略过头尾");await("reopen"){nodes("片头：2 秒").isNotEmpty()&&nodes("片尾：1 秒").isNotEmpty()};click("重置");click("保存")
    click("定时关闭");input("121");await("invalid"){nodes("确定").any{n->var p:AccessibilityNodeInfo?=n;while(p!=null&&!p.isClickable)p=p.parent;p!=null&&!p.isEnabled}}
    input("7");repeat(5){if(nodes("确定").isEmpty())scroll()};click("确定")
    val prefs=targetContext.getSharedPreferences("sleep",0);await("seven minute deadline"){prefs.getLong("deadline",0)-SystemClock.elapsedRealtime() in 410000L..420000L}
