@@ -51,6 +51,7 @@ internal fun AlbumEpisodeSheet(rows: List<Item>, currentId: Long?, extras: Bundl
                 val current = item.id == currentId
                 ListItem(headlineContent = { Text(item.title, color = if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface) },
                     supportingContent = if (current) ({ Text("正在收听") }) else null,
+                    trailingContent = { EpisodeAccessBadge(item.access) },
                     modifier = Modifier.semantics { selected = current }.clickable { select(item) })
             }
             item(key = "status") {

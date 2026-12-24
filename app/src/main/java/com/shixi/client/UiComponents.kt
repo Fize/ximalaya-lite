@@ -165,13 +165,19 @@ val TopBarTitle @Composable get() = MaterialTheme.typography.titleLarge.copy(fon
 }
 val LocalFeedbackHost = staticCompositionLocalOf<SnackbarHostState> { error("Feedback host missing") }
 /** No layout footprint. Leaving the owning page cancels its message and retry action. */
-@Composable fun FloatingNotice(text: String, action: String = "重试", onAction: (() -> Unit)? = null) {
+@Composable fun FloatingNotice(text: String, action: String = "重试", onAction: (() -> Unit)? = null) = DismissibleNotice(text, action, onAction) {}
+/** A notice whose owner forgets the message once it closes, so later recompositions cannot show it again. */
+@Composable fun DismissibleNotice(text: String, action: String, onAction: (() -> Unit)?, onClosed: () -> Unit) {
     val host = LocalFeedbackHost.current
     val latestAction by rememberUpdatedState(onAction)
+    val latestClosed by rememberUpdatedState(onClosed)
     LaunchedEffect(text, action) {
         host.currentSnackbarData?.dismiss()
-        if (host.showSnackbar(text, actionLabel = action.takeIf { onAction != null },
-                withDismissAction = true, duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) latestAction?.invoke()
+        val result = host.showSnackbar(text, actionLabel = action.takeIf { onAction != null },
+            withDismissAction = true, duration = SnackbarDuration.Long)
+        // Clear first: the action may immediately publish a new message.
+        latestClosed()
+        if (result == SnackbarResult.ActionPerformed) latestAction?.invoke()
     }
 }
 @Composable fun InlineNotice(text: String, action: String = "重试", onAction: (() -> Unit)? = null) {

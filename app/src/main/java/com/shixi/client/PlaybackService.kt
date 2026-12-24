@@ -199,6 +199,13 @@ class PlaybackService : MediaSessionService() {
             putLong("savedRevision", if (::store.isInitialized) store.state.value.savedRevision else 0)
             putString("playbackIssue", recovery.issue); putInt("retryAttempts", recovery.attempts)
             putString("playbackRecovery", recovery.state)
+            val vipIds = if (::albumQueue.isInitialized) albumQueue.vipIds else emptySet()
+            putLongArray("albumVip", vipIds.toLongArray())
+            putLongArray("albumPaid", if (::albumQueue.isInitialized) albumQueue.paidIds.toLongArray() else longArrayOf())
+            // Denials do not always name the content type; the catalogue knows a VIP episode.
+            val denied = recovery.denied
+            putString("playbackDenied", (if (denied == com.shixi.protocol.ListeningAccess.PAID_REQUIRED &&
+                engine.currentMediaItem?.let(PlaybackItems::item)?.id in vipIds) com.shixi.protocol.ListeningAccess.VIP_REQUIRED else denied)?.name.orEmpty())
             putLong("snapshotRevision", snapshotRevision); putLong("snapshotPositionMs", last?.positionMs ?: 0)
             putInt("snapshotQueueCount", last?.queue?.size ?: 0)
         })

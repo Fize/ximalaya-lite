@@ -22,6 +22,8 @@ class PlaybackRecovery(private val player: Player, private val resolver: Playbac
     private var windowEnd = 0L
     var attempts = 0; private set
     var issue = ""; private set
+    /** Set while [issue] is an entitlement decision rather than a playback fault. */
+    var denied: com.shixi.protocol.ListeningAccess? = null; private set
     /** True while the network is missing or the retry window is paused; a network change resumes it. */
     private var waitingForNetwork = false
     /**
@@ -33,7 +35,7 @@ class PlaybackRecovery(private val player: Player, private val resolver: Playbac
         waitingForNetwork -> "waiting"
         else -> "retrying"
     }
-    private fun status(value: String, waiting: Boolean = false) { issue = value; waitingForNetwork = waiting; changed() }
+    private fun status(value: String, waiting: Boolean = false, access: com.shixi.protocol.ListeningAccess? = null) { issue = value; denied = access; waitingForNetwork = waiting; changed() }
     private fun now() = SystemClock.elapsedRealtime()
     fun cancel(clearIssue: Boolean = true, resetBudget: Boolean = true) {
         generation++; pending = null; scheduled?.let(handler::removeCallbacks); scheduled = null
@@ -54,7 +56,7 @@ class PlaybackRecovery(private val player: Player, private val resolver: Playbac
         }
         if (denied != null) {
             cancel(); status((denied as? com.shixi.protocol.ContentAccessException)?.message?.plus("，已停止")
-                ?: "当前节目无明确收听权限，已停止")
+                ?: "当前节目无明确收听权限，已停止", access = (denied as? com.shixi.protocol.ContentAccessException)?.access)
             player.pause(); return
         }
         val recoverable = error.errorCode in setOf(PlaybackException.ERROR_CODE_IO_UNSPECIFIED,

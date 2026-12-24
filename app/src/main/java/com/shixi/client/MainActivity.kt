@@ -230,7 +230,7 @@ class MainActivity : ComponentActivity() {
                         for (index in 0 until player.mediaItemCount) PlaybackItems.item(player.getMediaItemAt(index))?.let { queue.add(it) }
                         currentTrack = player.currentMediaItem?.let { PlaybackItems.item(it) }
                         liveItem = player.currentMediaItem?.takeIf { PlaybackItems.isLive(it) }
-                        playbackIssue = PlaybackItems.notice(player)
+                        playbackIssue = PlaybackItems.notice(player, accountManager.state.value.signedIn)
                         playbackState = PlaybackItems.status(player)
                         playbackSpeed = player.playbackParameters.speed
                         position = player.currentPosition.coerceAtLeast(0).toFloat()
@@ -247,7 +247,7 @@ class MainActivity : ComponentActivity() {
                     } catch (_: Exception) { playbackState = "播放器连接失败"; connectionFailed = true } } }, androidx.core.content.ContextCompat.getMainExecutor(this@MainActivity))
                     onDispose { controller?.removeListener(listener) }
                 }
-                LaunchedEffect(controller) { while (true) { controller?.let { storageReady = it.sessionExtras.getBoolean("storageReady", false); playbackIssue = PlaybackItems.notice(it); position = it.currentPosition.coerceAtLeast(0).toFloat(); duration = PlaybackItems.duration(it).toFloat(); playbackState = PlaybackItems.status(it) }; val prefs = getSharedPreferences("sleep", MODE_PRIVATE); val deadline = if (prefs.getInt("boot", -2) == Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)) prefs.getLong("deadline", 0) else 0; sleepLabel = if (deadline == 0L) "关闭" else if (deadline > SystemClock.elapsedRealtime()) "约${(deadline - SystemClock.elapsedRealtime() + 59999) / 60000}分钟" else "即将停止"; SoundEffects.syncNotApplied(); delay(500) } }
+                LaunchedEffect(controller) { while (true) { controller?.let { storageReady = it.sessionExtras.getBoolean("storageReady", false); playbackIssue = PlaybackItems.notice(it, accountManager.state.value.signedIn); position = it.currentPosition.coerceAtLeast(0).toFloat(); duration = PlaybackItems.duration(it).toFloat(); playbackState = PlaybackItems.status(it) }; val prefs = getSharedPreferences("sleep", MODE_PRIVATE); val deadline = if (prefs.getInt("boot", -2) == Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)) prefs.getLong("deadline", 0) else 0; sleepLabel = if (deadline == 0L) "关闭" else if (deadline > SystemClock.elapsedRealtime()) "约${(deadline - SystemClock.elapsedRealtime() + 59999) / 60000}分钟" else "即将停止"; SoundEffects.syncNotApplied(); delay(500) } }
                 fun seekPlayback(target: Long) {
                     val player = controller ?: return
                     val track = currentTrack ?: return
@@ -359,12 +359,13 @@ class MainActivity : ComponentActivity() {
                     val member = entry.access in setOf(com.shixi.protocol.ListeningAccess.VIP_REQUIRED, com.shixi.protocol.ListeningAccess.PAID_REQUIRED, com.shixi.protocol.ListeningAccess.AUTHORIZED)
                     if (member && !accountState.signedIn) {
                         guestAccess = true; retryAccess = null
-                        accessMessage = "登录后收听本集"
+                        accessMessage = entitlementMessage(entry.access, signedIn = false) ?: "登录后收听本集"
                         return
                     }
                     val ticket = ++playbackIntentGeneration
                     val destination = stack.toList(); val destinationTab = tab
                     checkingAccess = true; pendingTrackId = entry.id
+                    var listed = entry.access
                     scope.launch {
                         try {
                             // Only the explicitly selected episode waits for local recovery;
@@ -379,6 +380,7 @@ class MainActivity : ComponentActivity() {
                             // does not repeat the same exchanges.
                             val checked = PlaybackPreflight.run(this@MainActivity) { withContext(Dispatchers.IO) {
                                 val fresh = if (entry.access == com.shixi.protocol.ListeningAccess.UNKNOWN) catalogue.tracks(entry.albumId, entry.page).firstOrNull { it.id == entry.id } ?: content.locateTrack(entry.albumId, entry.id) else entry
+                                listed = fresh.access
                                 PlaybackHandoff.offer(PlaybackItems.uri(fresh), content.resolve(fresh), identity)
                                 fresh
                             } }
@@ -393,8 +395,11 @@ class MainActivity : ComponentActivity() {
                         catch (failure: Exception) {
                             if (ticket == playbackIntentGeneration && tab == destinationTab && (stack.toList() == destination || stack.toList() == destination + "player-$destinationTab")) {
                                 guestAccess = failure is com.shixi.protocol.ContentAccessException && (failure.serviceCode in setOf(50, 401, 403) || !accountManager.state.value.signedIn && failure.access in setOf(com.shixi.protocol.ListeningAccess.VIP_REQUIRED, com.shixi.protocol.ListeningAccess.PAID_REQUIRED))
-                                accessMessage = if (!storageReady || controller == null) "播放器暂未就绪，请重试" else if (guestAccess) { if (accountState.signedIn) "登录状态需要更新，请重试" else "登录后收听本集" } else if (failure is com.shixi.protocol.ContentAccessException && failure.access in setOf(com.shixi.protocol.ListeningAccess.VIP_REQUIRED, com.shixi.protocol.ListeningAccess.PAID_REQUIRED, com.shixi.protocol.ListeningAccess.TRIAL, com.shixi.protocol.ListeningAccess.UNAVAILABLE)) "本集暂不可收听" else com.shixi.protocol.userContentMessage(failure)
-                                retryAccess = if (guestAccess || failure is com.shixi.protocol.ContentAccessException && failure.access in setOf(com.shixi.protocol.ListeningAccess.UNAVAILABLE, com.shixi.protocol.ListeningAccess.TRIAL)) null else ({ authorizeTrack(entry, action) })
+                                // The server decides the grant; the catalogue only says whether a denied episode is VIP or paid content.
+                                val denied = (failure as? com.shixi.protocol.ContentAccessException)?.access?.let { if (it == com.shixi.protocol.ListeningAccess.PAID_REQUIRED && listed == com.shixi.protocol.ListeningAccess.VIP_REQUIRED) listed else it }
+                                val entitlement = entitlementMessage(denied, accountManager.state.value.signedIn)
+                                accessMessage = if (!storageReady || controller == null) "播放器暂未就绪，请重试" else if (guestAccess) { if (accountState.signedIn) "登录状态需要更新，请重试" else entitlement ?: "登录后收听本集" } else entitlement ?: if (denied in setOf(com.shixi.protocol.ListeningAccess.TRIAL, com.shixi.protocol.ListeningAccess.UNAVAILABLE)) "本集暂不可收听" else com.shixi.protocol.userContentMessage(failure)
+                                retryAccess = if (guestAccess || storageReady && controller != null && entitlement != null || failure is com.shixi.protocol.ContentAccessException && failure.access in setOf(com.shixi.protocol.ListeningAccess.UNAVAILABLE, com.shixi.protocol.ListeningAccess.TRIAL)) null else ({ authorizeTrack(entry, action) })
                             }
                         } finally { if (ticket == playbackIntentGeneration) { checkingAccess = false; pendingTrackId = null } }
                     }
@@ -411,7 +416,7 @@ class MainActivity : ComponentActivity() {
                     authorizeTrack(entry) { verified -> startTrack(verified, requestedHistory) }
                 }
                 @Composable fun AccessFeedback() {
-                    accessMessage?.let { text -> FloatingNotice(text, if (guestAccess) { if (accountState.signedIn) "账号" else "登录" } else "重试", if (guestAccess) ({ openAccount() }) else retryAccess) }
+                    accessMessage?.let { text -> DismissibleNotice(text, if (guestAccess) { if (accountState.signedIn) "账号" else "登录" } else "重试", if (guestAccess) ({ openAccount() }) else retryAccess) { accessMessage = null } }
                 }
                 fun togglePlayback() {
                     cancelPlaybackIntent()
@@ -494,7 +499,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 if (sheet == "queue") ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-                    AlbumEpisodeSheet(queue.toList(), currentTrack?.id, albumExtras,
+                    AlbumEpisodeSheet(PlaybackItems.withAccess(queue, albumExtras), currentTrack?.id, albumExtras,
                         { direction -> albumCommand("load", direction) }, { albumCommand("retry") },
                         { item -> sheet = null; playTrack(item) })
                 }
@@ -509,7 +514,7 @@ class MainActivity : ComponentActivity() {
                         Text("选集", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(8.dp).semantics { heading() })
                         LazyColumn(state = episodeScroll, modifier = Modifier.fillMaxWidth().heightIn(max = 500.dp)) {
                             items(if (reversed) albumEntries.reversed() else albumEntries, key = { it.id }) { item ->
-                                ListItem(headlineContent = { Text(item.title) }, modifier = Modifier.clickable { sheet = null; selectTrack(item) })
+                                ListItem(headlineContent = { Text(item.title) }, trailingContent = { EpisodeAccessBadge(item.access) }, modifier = Modifier.clickable { sheet = null; selectTrack(item) })
                             }
                             item { when { loading -> CircularProgressIndicator(Modifier.padding(16.dp).size(24.dp)); requestError != null -> TextButton(onClick = { album?.let { openAlbum(it, true) } }) { Text("加载失败，点击重试") }; !moreTracks -> Text("已到最后一集", modifier = Modifier.padding(16.dp)) } }
                         }
@@ -585,7 +590,16 @@ class MainActivity : ComponentActivity() {
                 }
                 CompositionLocalProvider(LocalFeedbackHost provides snackbars) {
                 if (syncViewState(cloudState) == SyncViewState.EXPIRED) FloatingNotice("登录已失效，请重新登录", "登录", ::openAccount)
-                if (playbackIssue.isNotBlank()) FloatingNotice(playbackIssue, if (controller?.sessionExtras?.getString("playbackRecovery").isNullOrEmpty()) "重试" else "立即重试", onAction = ::retryPlayback)
+                // One owner outside the page stack: opening or closing a page must not replay a closed notice.
+                AccessFeedback()
+                var closedIssue by remember(currentTrack?.id) { mutableStateOf("") }
+                LaunchedEffect(playbackIssue) { if (playbackIssue.isBlank()) closedIssue = "" }
+                if (playbackIssue.isNotBlank() && playbackIssue != closedIssue) {
+                    val denied = PlaybackItems.denied(controller?.sessionExtras) != null
+                    DismissibleNotice(playbackIssue,
+                        if (denied) "登录" else if (controller?.sessionExtras?.getString("playbackRecovery").isNullOrEmpty()) "重试" else "立即重试",
+                        if (!denied) ::retryPlayback else if (!accountState.signedIn) ::openAccount else null) { closedIssue = playbackIssue }
+                }
                 Row(Modifier.fillMaxSize()) {
                 if (wide && !showPlayer) AppNavigation(tab, true, ::switchTab)
                 Scaffold(modifier = Modifier.weight(1f), snackbarHost = { SnackbarHost(snackbars) }, bottomBar = {
@@ -667,7 +681,6 @@ class MainActivity : ComponentActivity() {
                                     }
                                 }
                             }
-                            AccessFeedback()
                             if (local.issue.isNotBlank()) FloatingNotice("收听记录保存失败", onAction = ::retryStorage)
                             Spacer(Modifier.height(12.dp))
                             if (liveItem == null) Column(Modifier.fillMaxWidth()) {
@@ -747,7 +760,6 @@ class MainActivity : ComponentActivity() {
                             else DiscoverAnchorDetail(discovery, uid, ::navigateBack) { openAlbum(albumItem(it)) }
                         }
                     } else Column(Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
-                        AccessFeedback()
                         if (connectionFailed) FloatingNotice("播放器连接失败", "重试") { recreate() }
                         if (local.issue.isNotBlank()) FloatingNotice("收听记录保存失败", "重试保存", ::retryStorage)
                         if (key in setOf("album-$tab", "playing-album-$tab")) {

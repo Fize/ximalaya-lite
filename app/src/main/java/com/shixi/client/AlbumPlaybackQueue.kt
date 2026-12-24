@@ -2,6 +2,7 @@ package com.shixi.client
 
 import androidx.media3.common.Player
 import com.shixi.protocol.Item
+import com.shixi.protocol.ListeningAccess
 import kotlinx.coroutines.*
 
 /** Main-thread owner of a contiguous, ascending window of one album. */
@@ -22,6 +23,11 @@ internal class AlbumPlaybackQueue(
     private var album = 0L
     private var generation = 0
     val version: Int get() = generation
+    /** Content type from the public catalogue, for display only; it is never a playback grant. */
+    private val vip = linkedSetOf<Long>()
+    private val paid = linkedSetOf<Long>()
+    val vipIds: Set<Long> get() = vip
+    val paidIds: Set<Long> get() = paid
     private var job: Job? = null
     private var step = 0
     private var advance = false
@@ -32,6 +38,7 @@ internal class AlbumPlaybackQueue(
         generation++; job?.cancel(); job = null; loading = false; issue = ""; ready = false
         cancelIntent()
         val item = player.currentMediaItem?.let(PlaybackItems::item)
+        if (item?.albumId != album) { vip.clear(); paid.clear() }
         album = item?.albumId ?: 0
         firstPage = item?.page ?: 1; lastPage = firstPage
         before = firstPage > 1; after = item != null
@@ -105,6 +112,11 @@ internal class AlbumPlaybackQueue(
                     } else {
                         player.addMediaItems(rows.map(PlaybackItems::mediaItem)); lastPage = page; after = rows.size == 20
                     }
+                }
+                rows.forEach { row ->
+                    vip.remove(row.id); paid.remove(row.id)
+                    if (row.access == ListeningAccess.VIP_REQUIRED) vip.add(row.id)
+                    else if (row.access == ListeningAccess.PAID_REQUIRED) paid.add(row.id)
                 }
                 val pending = step
                 if (pending < 0 && player.hasPreviousMediaItem()) { step = 0; player.seekToPreviousMediaItem(); restartIfFailed() }

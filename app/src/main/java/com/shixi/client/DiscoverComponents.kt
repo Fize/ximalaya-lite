@@ -73,18 +73,31 @@ private fun AlbumBadges(album: AlbumBrief) {
     }
     if (badges.isEmpty()) return
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        badges.forEach { label ->
-            val colors = MaterialTheme.colorScheme
-            val fill = label == "VIP"
-            Surface(
-                color = if (fill) colors.primaryContainer else colors.surface,
-                contentColor = if (fill) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                shape = RoundedCornerShape(4.dp),
-                border = if (fill) null else androidx.compose.foundation.BorderStroke(1.dp, colors.outline),
-            ) {
-                Text(label, Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall)
-            }
-        }
+        badges.forEach { ContentBadge(it) }
+    }
+}
+
+@Composable
+internal fun ContentBadge(label: String) {
+    val colors = MaterialTheme.colorScheme
+    val fill = label == "VIP"
+    Surface(
+        color = if (fill) colors.primaryContainer else colors.surface,
+        contentColor = if (fill) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        shape = RoundedCornerShape(4.dp),
+        border = if (fill) null else androidx.compose.foundation.BorderStroke(1.dp, colors.outline),
+    ) {
+        Text(label, Modifier.padding(horizontal = 4.dp, vertical = 1.dp), style = MaterialTheme.typography.labelSmall)
+    }
+}
+
+/** Marks what kind of content an episode is, independent of the account's own grant. */
+@Composable
+internal fun EpisodeAccessBadge(access: com.shixi.protocol.ListeningAccess) {
+    when (access) {
+        com.shixi.protocol.ListeningAccess.VIP_REQUIRED -> ContentBadge("VIP")
+        com.shixi.protocol.ListeningAccess.PAID_REQUIRED -> ContentBadge("付费")
+        else -> Unit
     }
 }
 
